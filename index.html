@@ -334,13 +334,14 @@ div.bslot{cursor:default;opacity:.7}
 .ings .ing{white-space:nowrap}.ings .ing.nb{padding-left:6px}
 /* ==== end build screen ==== */
 /* ==== screen layout (Dec 23): nothing overlaps; small screens fold the side buttons into one panel (game.js hudLayout) ==== */
-#br{z-index:3}#brPop{display:contents}#emoRow{order:-1;max-width:216px}
+#br{z-index:3;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 76px)}#brPop{display:contents}#emoRow{order:-1;max-width:216px}
 @media (min-width:901px) and (min-height:641px){#br>#brPop>.btn{width:136px;justify-content:flex-start}}
+@media (min-width:901px) and (max-width:1000px) and (min-height:641px){#emoRow{max-width:170px}}
 .contest .cv>*{min-width:0;overflow-wrap:anywhere}
 #hint{max-width:min(560px,calc(100vw - 130px));width:max-content}
 #toast{width:max-content}
 #hud.placing :is(#tl,#tr){visibility:hidden}
-#hud:has(#deco:not([hidden])) #br,#hud:has(#barPick) :is(#br,#tut){visibility:hidden}
+#hud:has(#deco:not([hidden])) #br,#hud:has(#barPick) #tut{visibility:hidden}
 #barPick{max-width:calc(100vw - 12px);flex-wrap:wrap;justify-content:center}
 .fshop{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
 .jgrid{grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr))!important}.jf{min-width:0}.jf>*{overflow-wrap:anywhere}
@@ -348,7 +349,7 @@ div.bslot{cursor:default;opacity:.7}
   #br{flex-direction:column}
   #br #emoBtn{width:44px;min-height:44px;padding:0;font-size:27px;line-height:1;position:relative}
   #br.near #emoBtn::after{content:"\2665";position:absolute;right:-8px;top:-9px;width:19px;height:19px;border-radius:50%;background:#d0506a;border:1px solid #5a1a28;color:#fff;font-size:13px;line-height:17px;text-align:center}
-  #brPop{display:none;position:absolute;right:0;bottom:0;width:min(318px,calc(100vw - 16px));grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:2px;border:12px solid transparent;border-image:var(--fr-panel) 6 fill/12px round;filter:drop-shadow(0 3px 0 rgba(30,12,6,.55))}
+  #brPop{display:none;position:absolute;right:0;bottom:var(--pop,0px);width:min(318px,calc(100vw - 16px));grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:2px;border:12px solid transparent;border-image:var(--fr-panel) 6 fill/12px round;filter:drop-shadow(0 3px 0 rgba(30,12,6,.55))}
   #brPop:has(#emoRow:not([hidden])){display:grid}
   #brPop #emoRow{grid-column:1/-1;max-width:none;display:grid;grid-template-columns:repeat(4,1fr);background:none;border:0;padding:0;gap:4px}
   #brPop #emoRow .btn{width:auto;min-width:0;min-height:42px;padding:0}
@@ -356,12 +357,17 @@ div.bslot{cursor:default;opacity:.7}
   #brPop>.btn span{display:inline!important}#brPop>.btn[hidden]{display:none}
   #hud:has(#emoRow:not([hidden])) #tut.side{visibility:hidden}
 }
+@media (max-height:460px),(max-height:560px) and (max-width:319px){#brPop{bottom:var(--low,0px)}}
+@media (max-height:460px) and (max-width:560px),(max-width:319px){#barPick .pk{width:52px;min-width:0;padding:1px}#barPick .pk small{display:none}#barPick .pk b{font-size:12px;line-height:1.05}}
 @media (max-height:340px){#brPop{gap:4px}#brPop #emoRow .btn,#brPop>.btn{min-height:40px!important}}
 @media (max-height:640px){#zoom{display:none}}
 @media (max-width:700px){#fsBtn{display:none}}
 @media (max-width:600px){#tl{max-width:calc(100vw - 169px)}#job{max-width:100%}#tl .row{gap:5px}}
 @media (max-width:380px){#seasonIcon{display:none}}
 @media (max-width:350px){.tab{padding:0 5px}#tl .row{gap:3px;font-size:12px}#tl img{width:16px;height:16px}#tl.panel{padding:1px 2px 2px}#bar .slot{width:31px;height:31px}#bar .slot.gap{margin-left:5px}#bar .slot.gap::before{left:-9px}}
+@media (max-width:319px){#zoom{display:none}#bar{flex-wrap:wrap;justify-content:center;width:197px}#bar .slot{width:35px;height:35px}#bar .slot.gap{margin-left:0}#bar .slot.gap::before{display:none}}
+@media (max-width:319px) and (min-height:480px){#tl{top:calc(max(8px,env(safe-area-inset-top)) + 100px);max-width:calc(100vw - 16px)}}
+@media (max-width:319px) and (max-height:479px){#job{display:none}}
 #hud.tight #job{display:none}#hud.tight #tut.side{width:min(340px,56vw)}
 /* ==== end screen layout ==== */
 </style>
@@ -410,8 +416,8 @@ setTimeout(function () { window.splashDone(); }, 30000); /* never leave the spla
 <div id="rot">Turn your phone sideways for the best view</div>
 <script>window.ISL_CFG={"url": "https://jedopjkushsytoludkum.supabase.co", "anon": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImplZG9wamt1c2hzeXRvbHVka3VtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMzQ0NTgsImV4cCI6MjExMzYxMDQ1OH0.oxl_re--Z75a1tcRnDFV5kwcc0wGLmLdqlJ6jbj5-J0", "vapid": "BAVKdP8TrZfGoJmiDAgR2cf0X_f0I6XCHetmGByMc-KOLsvrHwpUfKlSV6gcFugt0zUJ6AOo63ufn46krIBXRX8"};</script>
 <script src="vendor/supabase-2.120.1.js"></script>
-<script src="home.js?v=20261223-3bf4cf6f"></script>
-<script src="voice.js?v=20261223-3bf4cf6f"></script>
-<script src="game.js?v=20261223-3bf4cf6f"></script>
+<script src="home.js?v=20261223-209f6819"></script>
+<script src="voice.js?v=20261223-209f6819"></script>
+<script src="game.js?v=20261223-209f6819"></script>
 </body>
 </html>

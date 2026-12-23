@@ -5094,8 +5094,8 @@ function openBarPick(i) {
   const b = BAR[i], bar = $('#bar'), slot = bar.querySelector(`[data-i="${i}"]`); closeBarPick();
   const d = document.createElement('div'); d.id = 'barPick'; d.className = 'panel'; d.setAttribute('role', 'menu');
   d.innerHTML = b.opts().map((o, k) => `<button class="pk${barOn(b, o) ? ' on' : ''}" role="menuitem" data-k="${k}"><span class="slot"><img class="px" alt="" src="${o.img || src(o.icon)}"></span><b>${esc(o.name)}</b><small>${esc(o.sub)}</small></button>`).join('');
-  $('#hint').textContent = ''; $('#hud').appendChild(d); const r = slot.getBoundingClientRect(), w = d.offsetWidth;
-  d.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + 'px'; d.style.bottom = (innerHeight - bar.getBoundingClientRect().top + 6) + 'px';
+  $('#hint').textContent = ''; $('#hud').appendChild(d); const r = slot.getBoundingClientRect(), end = ($('#br').getBoundingClientRect().left || innerWidth) - 6; d.style.maxWidth = end - 6 + 'px'; const w = d.offsetWidth;
+  d.style.left = Math.max(6, Math.min(end - w, r.left + r.width / 2 - w / 2)) + 'px'; d.style.bottom = (innerHeight - bar.getBoundingClientRect().top + 6) + 'px';
   d.onclick = e => { const p = e.target.closest('[data-k]'); if (p) barPick(b, b.opts()[+p.dataset.k]); };
 }
 function closeBarPick() { const d = $('#barPick'); if (d) d.remove(); }
@@ -5145,15 +5145,21 @@ function hudLayout() {
   const hud = $('#hud'), tb = $('#toast'); if (!hud || !tb || hud.hidden) return;
   const box = s => { const e = $(s); if (!e || e.hidden) return null; const c = getComputedStyle(e), b = e.getBoundingClientRect(); return c.visibility === 'hidden' || !b.width || !b.height ? null : b; };
   const low = (...l) => Math.max(0, ...l.map(s => { const b = box(s); return b ? b.bottom : 0; }));
+  const bar = box('#bar'), br = $('#br'), bb = br && br.getBoundingClientRect(); // the smiley (or the PC button column) sits beside the toolbar, or clear above it when there is no room
+  if (bar && bb && bb.width) {
+    const up = Math.round(innerHeight - bar.top + 8), small = HUD_SMALL.matches, beside = bb.left >= bar.right + 8;
+    const at = !beside ? up : Math.round(innerHeight - bar.bottom + (small ? (bar.height - bb.height) / 2 : 0));
+    br.style.bottom = at + 'px'; br.style.setProperty('--pop', up - at + 'px'); br.style.setProperty('--low', 8 - at + 'px'); $('#hint').style.bottom = up + 'px';
+  }
   const c = $('#tut'), side = innerHeight < 560 && innerWidth > innerHeight;
   if (c) c.classList.toggle('side', side); hud.classList.toggle('tight', !!(c && !c.hidden && side && innerHeight < 380)); // the tour card says what to do, so the job line steps aside
   const deco = $('#decoBtn'), tl = low('#tl'); if (deco) deco.style.top = Math.round(tl + 6) + 'px';
   if (c) c.style.top = Math.round((side ? tl : low('#tl', '#tr', '#vcBox', ...(innerWidth < 600 ? ['#zoom'] : []))) + 6) + 'px';
   const card = box('#tut'), edge = innerWidth < 700 || HUD_SMALL.matches ? 58 : 8;
-  if (card && side) { const l = card.right + 8, w = innerWidth - l - edge; tb.style.left = Math.round(l + w / 2) + 'px'; tb.style.maxWidth = Math.round(w) + 'px'; tb.style.top = Math.round(low('#tr', '#vcBox', '#placeBar') + 6) + 'px'; }
+  if (card && side) { const l = card.right + 8, w = innerWidth - l - edge; tb.style.left = Math.round(l + w / 2) + 'px'; tb.style.maxWidth = Math.round(w) + 'px'; const t = box('#tl'); tb.style.top = Math.round(low('#tr', '#vcBox', '#placeBar', ...(t && t.right > l ? ['#tl'] : [])) + 6) + 'px'; }
   else { tb.style.left = ''; tb.style.maxWidth = Math.min(560, innerWidth - edge * 2) + 'px'; tb.style.top = Math.round((card ? c.offsetTop + c.offsetHeight : low('#tl', '#tr', '#vcBox', '#placeBar')) + 6) + 'px'; }
 }
-addEventListener('resize', () => setTimeout(hudLayout, 60)); setInterval(hudLayout, 700);
+addEventListener('resize', () => { closeBarPick(); hudLayout(); setTimeout(hudLayout, 60); }); setInterval(hudLayout, 700);
 // ==== end screen layout ====
 function updatePartnerUI() {
   const el = $('#partner'), dot = $('#pdot'); if (dot) dot.classList.toggle('on', !!PART);
