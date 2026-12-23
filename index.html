@@ -310,6 +310,11 @@ div.bslot{cursor:default;opacity:.7}
 .fshop .item:disabled b{background:#e6d6c0;color:#8a6a50}
 /* portrait: the turn-sideways note wraps instead of running under the zoom buttons */
 #rot{white-space:normal;max-width:calc(100vw - 130px);width:max-content}
+/* home screen (Dec 23): there the turn-sideways line sits under the panel, so the logo can't cover it */
+#title:not([hidden])~#rot{display:none}
+.title .turn{display:none;pointer-events:none;margin:0;padding:4px 12px;border-radius:6px;background:rgba(42,20,12,.7);color:#fff;font-size:14px;text-align:center}
+@media (orientation:portrait) and (pointer:coarse){.title .turn{display:block}}
+@media (max-height:460px){.title.home .logo{flex:none}.title.home .panel{flex:0 1 360px;width:auto;min-width:0}}
 /* end game-feel UI pass */
 /* ==== build screen + close button (Dec 23) ==== */
 #sheet{position:relative}
@@ -374,7 +379,7 @@ setTimeout(function () { window.splashDone(); }, 30000); /* never leave the spla
 <div id="rot">Turn your phone sideways for the best view</div>
 <script>window.ISL_CFG={"url": "https://jedopjkushsytoludkum.supabase.co", "anon": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImplZG9wamt1c2hzeXRvbHVka3VtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMzQ0NTgsImV4cCI6MjExMzYxMDQ1OH0.oxl_re--Z75a1tcRnDFV5kwcc0wGLmLdqlJ6jbj5-J0", "vapid": "BAVKdP8TrZfGoJmiDAgR2cf0X_f0I6XCHetmGByMc-KOLsvrHwpUfKlSV6gcFugt0zUJ6AOo63ufn46krIBXRX8"};</script>
 <script src="vendor/supabase-2.120.1.js"></script>
-<script src="home.js?v=20261223-2c5043fc"></script>
-<script src="game.js?v=20261223-2c5043fc"></script>
+<script src="home.js?v=20261223-d2a55faa"></script>
+<script src="game.js?v=20261223-d2a55faa"></script>
 </body>
 </html>
