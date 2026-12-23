@@ -26,7 +26,7 @@
 #micBtn.off::before{filter:grayscale(1);opacity:.7}#micBtn.live{box-shadow:0 0 0 2px #8fd16a}#micBtn.wait::before{animation:micWait 1.2s ease-in-out infinite}@keyframes micWait{50%{opacity:.35}}
 #micBtn.talk{box-shadow:0 0 0 3px #fff3c4,0 0 10px 4px rgba(143,209,106,.95)}#micBtn .bdg{background:#4f9a3a!important;border-color:#23501a!important}
 #endBtn::before{background-image:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAYAAABWdVznAAAAU0lEQVR4nGNgoDVgROZYyYr8x6bo2OM3cHWMyAqP3r2D1VRrZRW4RkYrWZH/uBRi08iCyzQYQDeMBV0xsnuhYiguYCLKLejASlbkP64QIkZ+gAEA+78fNxhtiWoAAAAASUVORK5CYII=)!important}#endBtn[hidden]{display:none}#vcBox{display:flex;gap:5px}
-@media (max-width:600px){#vcBox{position:absolute;top:calc(100% + 6px);right:49px}}
+@media (max-width:600px){#vcBox{position:absolute;top:calc(100% + 6px);right:49px}}@media (max-width:600px) and (max-height:640px){#vcBox{right:0}}
 @media (prefers-reduced-motion:reduce){#micBtn.wait::before{animation:none}}`;
     document.head.appendChild(s);
     const mk = (id, cls, label) => { const b = document.createElement('button'); b.id = id; b.type = 'button'; b.className = 'btn ' + cls; b.innerHTML = '<span></span>'; b.firstChild.textContent = label; return b; };
