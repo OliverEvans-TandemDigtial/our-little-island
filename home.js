@@ -17,7 +17,7 @@
   // ---------------------------------------------------------------- invite link: ?k=<house key>&u=<player id>&w=<island code>
   const q = new URLSearchParams(location.search);
   if (q.get('k')) LS.set('isl-house', q.get('k'));
-  if (q.get('u') && !LS.get('isl-uid')) LS.set('isl-uid', q.get('u'));
+  if (q.get('u')) LS.set('isl-uid', q.get('u')); // a personal link always says who is playing
   if (q.get('w') && !LS.get('isl-code')) LS.set('isl-code', q.get('w'));
   const HOUSE = LS.get('isl-house');
   if (!LS.get('isl-uid')) LS.set('isl-uid', 'p-' + Math.random().toString(36).slice(2, 12));
@@ -30,10 +30,8 @@
   // ---------------------------------------------------------------- service worker
   if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e)));
 
-  if (!HOUSE || !window.supabase || !CFG.url) { // no key: the game falls back to its own on-device save
-    if (!HOUSE) addEventListener('DOMContentLoaded', noKeyCard);
-    return;
-  }
+  if (!window.supabase || !CFG.url) return; // no backend: the game falls back to its own on-device save
+  if (!HOUSE) { addEventListener('DOMContentLoaded', joinScreen); return; } // plain link: ask for the island words once
   const sb = window.supabase.createClient(CFG.url, CFG.anon, { auth: { persistSession: false, autoRefreshToken: false }, realtime: { params: { eventsPerSecond: 20 } } });
   window.__sb = sb;
 
@@ -256,7 +254,8 @@
 .ibox img{width:64px;height:64px;image-rendering:pixelated;display:block;margin:0 auto 6px}.ibox h2{margin:4px 0 8px;font-size:20px;text-align:center}
 .ibox ol{padding-left:22px}.ibox li{margin:6px 0}.ib{display:inline-block;border:1px solid #7a4a2a;border-radius:4px;padding:0 5px}
 .ibtn,.islCard button{font:inherit;font-weight:600;background:#6aa84a;color:#fff;border:0;border-bottom:3px solid #3f7a2a;border-radius:5px;padding:10px 16px;margin:4px 6px 0 0}
-.ismall{text-align:center;font-size:14px}.ismall a{color:#7a4a2a}
+.ismall{text-align:center;font-size:14px}
+#instPanel.joinPanel{background:#2a4f5c}.joinPanel form{display:flex;gap:8px;margin:10px 0 0}.joinPanel input{flex:1;min-width:0;font:inherit;padding:9px 10px;border:2px solid #7a4a2a;border-radius:5px;background:#fffaf0}.joinPanel .ibtn{margin:0}.ierr{color:#a33;min-height:1.2em;font-size:14px}.jWho{display:flex;flex-direction:column;gap:10px}.jWho .ibtn{width:100%;font-size:18px}.ismall a{color:#7a4a2a}
 .islCard{left:50%;bottom:16px;transform:translateX(-50%);background:#f4e6c8;border:3px solid #7a4a2a;border-radius:6px;padding:12px 14px;max-width:360px;width:calc(100% - 32px);box-shadow:0 4px 0 #4a2a1a}
 .islCard p{margin:4px 0 6px;font-size:14px}.islCard button+button{background:#b8a07a;border-bottom-color:#7a6040}`;
     document.head.appendChild(s);
@@ -267,5 +266,33 @@
     document.body.appendChild(el);
   }
   function badKey() { if (document.getElementById('keyCard')) return; style(); card('keyCard', '<b>This island link has expired.</b><p>Ask your partner for the latest island link and open it on this phone.</p>', [['OK', () => { }]]); }
-  function noKeyCard() { style(); card('keyCard', '<b>Open the game from your island link</b><p>This copy has no island link yet, so it saves on this device only. Open the link you were sent to play together.</p>', [['OK', () => { }]]); }
+  function joinScreen() {
+    style(); const sb0 = window.supabase.createClient(CFG.url, CFG.anon, { auth: { persistSession: false } });
+    const el = document.createElement('div'); el.id = 'instPanel'; el.className = 'joinPanel'; document.body.appendChild(el);
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const ask = (msg) => {
+      el.innerHTML = `<div class="ibox"><img src="icons/icon-192.png" alt=""><h2>Welcome to Our Little Island</h2><p>Type your four island words. You only need to do this once on each phone.</p>
+        <form id="jForm"><input id="jWords" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="word word word word"><button class="ibtn" type="submit">Join</button></form><p class="ierr">${esc(msg || '')}</p></div>`;
+      const f = el.querySelector('#jForm'), inp = el.querySelector('#jWords'); inp.focus();
+      f.onsubmit = async e => {
+        e.preventDefault(); const b = f.querySelector('button'); b.disabled = true; b.textContent = '...';
+        const { data, error } = await sb0.rpc('house_join', { code: inp.value });
+        if (error) return ask(/too many/.test(error.message) ? 'Too many tries. Please wait an hour and try again.' : "Those words don't match. Check the spelling and try again.");
+        pick(data);
+      };
+    };
+    const pick = async (data) => {
+      const players = data.players || [];
+      for (const p of players) { try { const { data: me } = await sb0.rpc('doc_get', { k: data.k, p: 'data/users/' + p.uid + '/me' }); if (me && me.name && me.name !== 'You') p.shown = me.name; } catch (e) { } }
+      el.innerHTML = `<div class="ibox"><img src="icons/icon-192.png" alt=""><h2>Who's playing on this phone?</h2><div class="jWho"></div></div>`;
+      const box = el.querySelector('.jWho');
+      for (const p of players) { const b = document.createElement('button'); b.className = 'ibtn'; b.textContent = p.shown || p.name; b.onclick = () => go(data.k, p); box.appendChild(b); }
+    };
+    const go = (k, p) => {
+      LS.set('isl-house', k); LS.set('isl-uid', p.uid); if (p.w && !LS.get('isl-code')) LS.set('isl-code', p.w);
+      const u = new URL(location.href); u.search = ''; u.searchParams.set('k', k); u.searchParams.set('u', p.uid); if (p.w) u.searchParams.set('w', p.w);
+      location.replace(u.toString()); // the address now carries the key, so Add to Home Screen keeps it (on iPhone the Home Screen app has its own storage)
+    };
+    ask();
+  }
 })();
