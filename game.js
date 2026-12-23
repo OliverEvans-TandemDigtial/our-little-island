@@ -5170,7 +5170,7 @@ addEventListener('resize', () => { closeBarPick(); hudLayout(); setTimeout(hudLa
 // ==== end screen layout ====
 function updatePartnerUI() {
   const el = $('#partner'), dot = $('#pdot'); if (dot) dot.classList.toggle('on', !!PART);
-  if (PART) { el.textContent = PART.name + (partHere() ? ' is here' : PART.area === 'island' ? ' is on ' : ' is in ' + (AREA_NAME[PART.area] || 'the world')); el.classList.add('on'); }
+  if (PART) { el.textContent = PART.name + (partHere() ? ' is here' : (PART.area === 'island' ? ' is on ' : ' is in ') + (AREA_NAME[PART.area] || 'the world')); el.classList.add('on'); }
   else { el.classList.remove('on'); const m = WORLD && WORLD.members ? Object.entries(WORLD.members).find(([id]) => id !== ME.uid) : null; el.textContent = m ? (String(m[1].name || 'Partner').slice(0, 20) + ' was here ' + ago(m[1].seen)) : 'Waiting for your partner'; }
 }
 function ago(t) { if (!t) return 'a while ago'; const s = (now() - t) / 1000; if (s < 90) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400 * 2) return Math.round(s / 3600) + ' h ago'; return Math.round(s / 86400) + ' days ago'; }
