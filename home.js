@@ -255,7 +255,7 @@
 .ibox ol{padding-left:22px}.ibox li{margin:6px 0}.ib{display:inline-block;border:1px solid #7a4a2a;border-radius:4px;padding:0 5px}
 .ibtn,.islCard button{font:inherit;font-weight:600;background:#6aa84a;color:#fff;border:0;border-bottom:3px solid #3f7a2a;border-radius:5px;padding:10px 16px;margin:4px 6px 0 0}
 .ismall{text-align:center;font-size:14px}
-#instPanel.joinPanel{background:#2a4f5c}.joinPanel form{display:flex;gap:8px;margin:10px 0 0}.joinPanel input{flex:1;min-width:0;font:inherit;padding:9px 10px;border:2px solid #7a4a2a;border-radius:5px;background:#fffaf0}.joinPanel .ibtn{margin:0}.ierr{color:#a33;min-height:1.2em;font-size:14px}.jWho{display:flex;flex-direction:column;gap:10px}.jWho .ibtn{width:100%;font-size:18px}.ismall a{color:#7a4a2a}
+#instPanel.joinPanel{background:#2a4f5c}.joinPanel .ibtn{margin:0}.pin{text-align:center;max-width:340px}.pin p{margin:4px 0}.dots{display:flex;justify-content:center;gap:12px;margin:14px 0 4px}.dots i{width:16px;height:16px;border:3px solid #7a4a2a;border-radius:50%;background:#fffaf0}.dots i.on{background:#7a4a2a}.pad{display:grid;grid-template-columns:repeat(3,64px);gap:10px;justify-content:center;margin-top:6px}.pad button{font:600 24px 'Pixelify Sans',system-ui,sans-serif;height:56px;border:0;border-bottom:4px solid #b8a07a;border-radius:8px;background:#fffaf0;color:#3a2a1e;touch-action:manipulation}.pad button:active{transform:translateY(2px);border-bottom-width:2px}.shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}@media (max-height:520px){.pin img{display:none}.pin h2{font-size:17px;margin:0 0 4px}.pad{gap:6px}.pad button{height:42px;font-size:20px}.dots{margin:8px 0 2px}}#instPanel{overflow:auto}.ierr{color:#a33;min-height:1.2em;font-size:14px}.jWho{display:flex;flex-direction:column;gap:10px}.jWho .ibtn{width:100%;font-size:18px}.ismall a{color:#7a4a2a}
 .islCard{left:50%;bottom:16px;transform:translateX(-50%);background:#f4e6c8;border:3px solid #7a4a2a;border-radius:6px;padding:12px 14px;max-width:360px;width:calc(100% - 32px);box-shadow:0 4px 0 #4a2a1a}
 .islCard p{margin:4px 0 6px;font-size:14px}.islCard button+button{background:#b8a07a;border-bottom-color:#7a6040}`;
     document.head.appendChild(s);
@@ -270,16 +270,26 @@
     style(); const sb0 = window.supabase.createClient(CFG.url, CFG.anon, { auth: { persistSession: false } });
     const el = document.createElement('div'); el.id = 'instPanel'; el.className = 'joinPanel'; document.body.appendChild(el);
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const ask = (msg) => {
-      el.innerHTML = `<div class="ibox"><img src="icons/icon-192.png" alt=""><h2>Welcome to Our Little Island</h2><p>Type your four island words. You only need to do this once on each phone.</p>
-        <form id="jForm"><input id="jWords" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="word word word word"><button class="ibtn" type="submit">Join</button></form><p class="ierr">${esc(msg || '')}</p></div>`;
-      const f = el.querySelector('#jForm'), inp = el.querySelector('#jWords'); inp.focus();
-      f.onsubmit = async e => {
-        e.preventDefault(); const b = f.querySelector('button'); b.disabled = true; b.textContent = '...';
-        const { data, error } = await sb0.rpc('house_join', { code: inp.value });
-        if (error) return ask(/too many/.test(error.message) ? 'Too many tries. Please wait an hour and try again.' : "Those words don't match. Check the spelling and try again.");
-        pick(data);
+    const ask = (msg) => { // passcode screen: 6 dots + a keypad (phone keyboard and PC number keys work too)
+      let code = '', busy = false;
+      el.innerHTML = `<div class="ibox pin"><img src="icons/icon-192.png" alt=""><h2>Welcome to Our Little Island</h2><p>Enter your island code. You only need to do this once on each phone.</p>
+        <div class="dots">${'<i></i>'.repeat(6)}</div><p class="ierr">${esc(msg || '')}</p>
+        <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button type="button" data-k="${k}">${k}</button>`).join('')}</div></div>`;
+      const dots = [...el.querySelectorAll('.dots i')];
+      const show = () => dots.forEach((d, i) => d.classList.toggle('on', i < code.length));
+      const press = async k => {
+        if (busy) return;
+        if (k === '⌫') code = code.slice(0, -1); else if (code.length < 6) code += k;
+        show(); if (code.length < 6) return;
+        busy = true; el.querySelector('.ierr').textContent = 'Checking...';
+        const { data, error } = await sb0.rpc('house_join', { code });
+        if (error) { removeEventListener('keydown', onKey); return ask(/too many/.test(error.message) ? 'Too many tries. Please wait an hour and try again.' : "That code didn't match. Try again."); }
+        removeEventListener('keydown', onKey); pick(data);
       };
+      const onKey = e => { if (/^[0-9]$/.test(e.key)) press(+e.key); else if (e.key === 'Backspace') press('⌫'); };
+      addEventListener('keydown', onKey);
+      el.querySelectorAll('.pad button').forEach(b => b.onclick = () => press(b.dataset.k === '⌫' ? '⌫' : +b.dataset.k));
+      if (msg) { const d = el.querySelector('.dots'); d.classList.add('shake'); }
     };
     const pick = async (data) => {
       const players = data.players || [];
