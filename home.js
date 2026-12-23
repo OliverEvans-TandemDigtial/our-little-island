@@ -250,7 +250,7 @@
   });
   function style() {
     const s = document.createElement('style');
-    s.textContent = `#instPanel,.islCard{position:fixed;z-index:99999;font:16px/1.4 system-ui,sans-serif;color:#3a2a1e}
+    s.textContent = `#instPanel,.islCard{position:fixed;z-index:99999;font:16px/1.4 'Pixelify Sans',system-ui,sans-serif;color:#3a2a1e}
 #instPanel{inset:0;background:rgba(20,30,40,.72);display:flex;align-items:center;justify-content:center;padding:16px}
 .ibox{background:#f4e6c8;border:4px solid #7a4a2a;border-radius:6px;max-width:420px;padding:18px 20px;box-shadow:0 6px 0 #4a2a1a;text-align:left}
 .ibox img{width:64px;height:64px;image-rendering:pixelated;display:block;margin:0 auto 6px}.ibox h2{margin:4px 0 8px;font-size:20px;text-align:center}
