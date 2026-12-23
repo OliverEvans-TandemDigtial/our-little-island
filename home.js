@@ -261,7 +261,7 @@
     const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let code = ''; for (let i = 0; i < 6; i++) code += A[Math.floor(Math.random() * A.length)];
     let me = {}; try { me = JSON.parse(LS.get('isl-me') || '{}'); } catch (e) { }
     const members = me.name && me.look ? { [UID]: { name: me.name, look: me.look, seen: Date.now() } } : {}; // keep your character; a brand-new player makes one
-    try { await flush(); await rpc('doc_set', { p: 'worlds/' + code, d: { created: Date.now(), speed: 144, members }, by: UID }); } catch (e) { return islandsPanel("Couldn't start a new island. Check your internet and try again."); }
+    try { await flush(); await rpc('doc_set', { p: 'worlds/' + code, d: { created: Date.now(), speed: 1, members }, by: UID }); } catch (e) { return islandsPanel("Couldn't start a new island. Check your internet and try again."); }
     LS.del('isl-area'); await setMyCode(code); location.reload();
   }
   // ---------------------------------------------------------------- push notifications (opt-in card)

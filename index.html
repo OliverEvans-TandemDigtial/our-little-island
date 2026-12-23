@@ -99,13 +99,6 @@ textarea{min-height:90px;resize:vertical}
 .title h1{font-size:34px;line-height:1.05;margin:0 0 4px;color:var(--wood2)}
 .title p{margin:0 0 12px;font-size:15px}
 .title .btn{width:100%;margin:5px 0;font-size:16px}
-.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.gcard{background:#f6e6cc;border:2px solid #cfa465;border-radius:5px;padding:6px;display:flex;flex-direction:column;gap:4px;font-size:12px}
-.gcard.redo{border-color:var(--accent);background:#fbe0d4}
-.gcard .pic{height:120px;display:flex;align-items:center;justify-content:center;background:#7fa64a;border-radius:3px;overflow:hidden}
-.gcard label{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;min-height:28px}
-.gcard input[type=checkbox]{width:20px;height:20px;accent-color:#c56446}
-.gcard input[type=text]{font-size:13px;padding:4px 6px}
 .away{margin:4px 0 6px;padding-left:22px}.away li{margin:3px 0}
 .code{font-size:28px;letter-spacing:3px;font-weight:600;background:#fffaf0;border:2px dashed var(--accent);padding:4px 12px;border-radius:6px;display:inline-block;user-select:text;-webkit-user-select:text}
 .small{font-size:13px;color:#6b4a36}
@@ -272,7 +265,6 @@ div.bslot{cursor:default;opacity:.7}
 #questBtn::before{background-image:var(--ic-quest)!important}
 #pocketBtn::before{background-image:var(--ic-bag)!important}
 #menuBtn::before{background-image:var(--ic-menu)!important}
-#galBtn::before{display:none}
 #tr .btn{position:relative}
 #tr .btn .bdg{position:absolute;right:-7px;top:-8px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#d0506a;color:#fff;font-size:12px;line-height:16px;text-align:center;border:1px solid #5a1a28;text-shadow:none}
 @media (max-width:900px),(max-height:460px){#tr .btn{width:44px;min-height:44px;padding:0}#tr .btn>span{display:none}}
@@ -360,7 +352,6 @@ setTimeout(function () { window.splashDone(); }, 30000); /* never leave the spla
   <div id="tr">
     <button class="btn ghost" id="fsBtn" aria-label="Full screen"><span>Full</span></button>
     <button class="btn ghost" id="pocketBtn" aria-label="Pocket (I)" title="Pocket (I)"><span>Pocket</span></button>
-    <button class="btn ghost" id="galBtn" aria-label="Sprite review">Sprites</button>
     <button class="btn alt" id="menuBtn" aria-label="Menu"><span>Menu</span></button>
   </div>
   <div id="zoom"><button class="btn ghost" id="zIn" aria-label="Zoom in">+</button><button class="btn ghost" id="zOut" aria-label="Zoom out">&minus;</button></div>
@@ -383,7 +374,7 @@ setTimeout(function () { window.splashDone(); }, 30000); /* never leave the spla
 <div id="rot">Turn your phone sideways for the best view</div>
 <script>window.ISL_CFG={"url": "https://jedopjkushsytoludkum.supabase.co", "anon": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImplZG9wamt1c2hzeXRvbHVka3VtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMzQ0NTgsImV4cCI6MjExMzYxMDQ1OH0.oxl_re--Z75a1tcRnDFV5kwcc0wGLmLdqlJ6jbj5-J0", "vapid": "BAVKdP8TrZfGoJmiDAgR2cf0X_f0I6XCHetmGByMc-KOLsvrHwpUfKlSV6gcFugt0zUJ6AOo63ufn46krIBXRX8"};</script>
 <script src="vendor/supabase-2.120.1.js"></script>
-<script src="home.js?v=20261223-145d47ba"></script>
-<script src="game.js?v=20261223-145d47ba"></script>
+<script src="home.js?v=20261223-1aef2a60"></script>
+<script src="game.js?v=20261223-1aef2a60"></script>
 </body>
 </html>
