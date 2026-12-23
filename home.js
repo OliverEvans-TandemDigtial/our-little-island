@@ -22,7 +22,7 @@
   const HOUSE = LS.get('isl-house');
   if (!LS.get('isl-uid')) LS.set('isl-uid', 'p-' + Math.random().toString(36).slice(2, 12));
   const UID = LS.get('isl-uid');
-  const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const STANDALONE = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const ANDROID = /Android/.test(navigator.userAgent);
   const myName = () => { try { return (JSON.parse(LS.get('isl-me') || '{}').name) || 'Your partner'; } catch (e) { return 'Your partner'; } };
@@ -217,13 +217,13 @@
 
   // ---------------------------------------------------------------- Islands: list, switch, start new, delete (Dec 23, Oliver asked)
   // A button on the start/home screen opens a list of every island in this household (yours and your partner's).
-  const fmtC = c => c.slice(0, 3) + '-' + c.slice(3);
   const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
   function islandsButton() {
     const box = document.getElementById('titleBox'); if (!box || document.getElementById('islMgr')) return;
-    const b = document.createElement('button'); b.id = 'islMgr'; b.className = 'btn ghost'; b.textContent = 'Islands'; b.style.marginTop = '8px';
-    b.onclick = e => { e.preventDefault(); islandsPanel(); }; box.appendChild(b);
+    const b = document.createElement('button'); b.id = 'islMgr'; b.className = 'btn ghost'; b.textContent = 'Islands';
+    b.onclick = e => { e.preventDefault(); islandsPanel(); }; (document.getElementById('homeRow') || box).appendChild(b);
   }
+  window.islIslands = () => islandsPanel(); // the game's first screen opens the same list
   addEventListener('DOMContentLoaded', () => { const t = document.getElementById('title'); if (t) new MutationObserver(islandsButton).observe(t, { childList: true, subtree: true }); islandsButton(); });
   async function islandsPanel(note) {
     style(); let el = document.getElementById('islPanel'); if (!el) { el = document.createElement('div'); el.id = 'islPanel'; document.body.appendChild(el); }
@@ -232,8 +232,8 @@
     const cur = LS.get('isl-code'); const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     rows = (rows || []).map(r => ({ code: r.path.split('/')[1], d: r.data || {} })).filter(r => /^[A-Z0-9]{6}$/.test(r.code)).sort((a, b) => (b.code === cur) - (a.code === cur) || (b.d.created || 0) - (a.d.created || 0));
     const list = rows.map(r => {
-      const ms = Object.entries(r.d.members || {}), names = ms.map(([, m]) => esc(m.name || 'Someone')).join(' & ') || 'Nobody yet', seen = Math.max(0, ...ms.map(([, m]) => m.seen || 0)), mine = !!(r.d.members || {})[UID];
-      return `<li class="isl${r.code === cur ? ' cur' : ''}"><div><b>${fmtC(r.code)}</b>${r.code === cur ? ' <span class="tag">playing now</span>' : ''}<br><span class="ismall">${names}${seen ? ' · last played ' + ago(seen) : ''}${r.d.created ? ' · started ' + new Date(r.d.created).toLocaleDateString() : ''}</span></div>
+      const ms = Object.entries(r.d.members || {}), names = ms.map(([, m]) => esc(m.name || 'Someone')).join(' & '), seen = Math.max(0, ...ms.map(([, m]) => m.seen || 0)), mine = !!(r.d.members || {})[UID];
+      return `<li class="isl${r.code === cur ? ' cur' : ''}"><div><b>${names ? names + "'s island" : 'New island'}</b>${r.code === cur ? ' <span class="tag">playing now</span>' : ''}<br><span class="ismall">${[r.d.created && 'started ' + new Date(r.d.created).toLocaleDateString(), seen && 'last played ' + ago(seen)].filter(Boolean).join(' · ')}</span></div>
         <div class="ib2">${r.code === cur ? '' : `<button class="ibtn" data-play="${r.code}">${mine ? 'Play' : 'Join'}</button>`}<button class="ibtn del" data-del="${r.code}">Delete</button></div></li>`;
     }).join('');
     el.innerHTML = `<div class="ibox wide"><h2>Your islands</h2>${note ? `<p class="inote">${esc(note)}</p>` : ''}<ul class="isls">${list || '<li class="ismall">No islands yet.</li>'}</ul>
@@ -247,7 +247,7 @@
       const code = b.dataset.del; b.disabled = true; b.textContent = 'Deleting...';
       try { await flush(); await rpc('island_trash', { code }); } catch (e) { return islandsPanel("Couldn't delete that island. Check your internet and try again."); }
       for (const p of [...cache.keys()]) if (p === 'worlds/' + code || p.startsWith('worlds/' + code + '/')) cache.delete(p); persistNow();
-      if (code === LS.get('isl-code')) { await setMyCode(null); location.reload(); } else islandsPanel('Island ' + fmtC(code) + ' deleted.');
+      if (code === LS.get('isl-code')) { await setMyCode(null); location.reload(); } else islandsPanel('That island is deleted.');
     });
   }
   async function setMyCode(code) {
@@ -304,7 +304,7 @@
 .ibox ol{padding-left:22px}.ibox li{margin:6px 0}.ib{display:inline-block;border:1px solid #7a4a2a;border-radius:4px;padding:0 5px}
 .ibtn,.islCard button{font:inherit;font-weight:600;background:#6aa84a;color:#fff;border:0;border-bottom:3px solid #3f7a2a;border-radius:5px;padding:10px 16px;margin:4px 6px 0 0}
 .ismall{text-align:center;font-size:14px}
-#instPanel.joinPanel{background:#2a4f5c}.joinPanel .ibtn{margin:0}.pin{text-align:center;max-width:340px}.pin p{margin:4px 0}.dots{display:flex;justify-content:center;gap:12px;margin:14px 0 4px}.dots i{width:16px;height:16px;border:3px solid #7a4a2a;border-radius:50%;background:#fffaf0}.dots i.on{background:#7a4a2a}.pad{display:grid;grid-template-columns:repeat(3,64px);gap:10px;justify-content:center;margin-top:6px}.pad button{font:600 24px 'Pixelify Sans',system-ui,sans-serif;height:56px;border:0;border-bottom:4px solid #b8a07a;border-radius:8px;background:#fffaf0;color:#3a2a1e;touch-action:manipulation}.pad button:active{transform:translateY(2px);border-bottom-width:2px}.shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}@media (max-height:520px){.pin img{display:none}.pin h2{font-size:17px;margin:0 0 4px}.pad{gap:6px}.pad button{height:42px;font-size:20px}.dots{margin:8px 0 2px}}#instPanel{overflow:auto}#islPanel{position:fixed;inset:0;z-index:99998;background:rgba(20,30,40,.72);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;font:16px/1.4 'Pixelify Sans',system-ui,sans-serif;color:#3a2a1e}#islPanel .ibox.wide{max-width:520px;width:100%}.isls{list-style:none;padding:0;margin:8px 0;max-height:52vh;overflow:auto}.isl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 6px;border-bottom:2px dashed #d8c4a0}.isl.cur{background:#fff6e0}.ib2{display:flex;gap:6px;flex-shrink:0}.ib2 .ibtn{margin:0;padding:8px 12px}.ibtn.del{background:#b85a4a;border-bottom-color:#7a3428}.ibtn.ghost2{background:#b8a07a;border-bottom-color:#7a6040}.tag{font-size:12px;background:#6aa84a;color:#fff;border-radius:4px;padding:1px 6px}.inote{background:#fff6e0;border-radius:5px;padding:6px 8px}#islPanel .ismall{text-align:left}.ierr{color:#a33;min-height:1.2em;font-size:14px}.jWho{display:flex;flex-direction:column;gap:10px}.jWho .ibtn{width:100%;font-size:18px}.ismall a{color:#7a4a2a}
+#instPanel.joinPanel{background:#2a4f5c}.joinPanel .ibtn{margin:0}.pin{text-align:center;max-width:340px}.pin p{margin:4px 0}.dots{display:flex;justify-content:center;gap:12px;margin:14px 0 4px}.dots i{width:16px;height:16px;border:3px solid #7a4a2a;border-radius:50%;background:#fffaf0}.dots i.on{background:#7a4a2a}.pad{display:grid;grid-template-columns:repeat(3,64px);gap:10px;justify-content:center;margin-top:6px}.pad button{font:600 24px 'Pixelify Sans',system-ui,sans-serif;height:56px;border:0;border-bottom:4px solid #b8a07a;border-radius:8px;background:#fffaf0;color:#3a2a1e;touch-action:manipulation}.pad button:active{transform:translateY(2px);border-bottom-width:2px}.shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}@media (max-height:520px){.pin img{display:none}.pin h2{font-size:17px;margin:0 0 4px}.pad{gap:6px}.pad button{height:42px;font-size:20px}.dots{margin:8px 0 2px}}#instPanel{overflow:auto}#islPanel{position:fixed;inset:0;z-index:99998;background:rgba(20,30,40,.72);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;font:16px/1.4 'Pixelify Sans',system-ui,sans-serif;color:#3a2a1e}#islPanel .ibox.wide{max-width:520px;width:100%}.isls{list-style:none;padding:0;margin:8px 0;max-height:52vh;overflow:auto}.isl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 6px;border-bottom:2px dashed #d8c4a0}.isl.cur{background:#fff6e0}.ib2{display:flex;gap:6px;flex-shrink:0}.ib2 .ibtn{margin:0;padding:8px 12px}.ibtn.del{background:#b85a4a;border-bottom-color:#7a3428}.ibtn.ghost2{background:#b8a07a;border-bottom-color:#7a6040}.tag{white-space:nowrap;display:inline-block;font-size:12px;background:#6aa84a;color:#fff;border-radius:4px;padding:1px 6px}.inote{background:#fff6e0;border-radius:5px;padding:6px 8px}#islPanel .ismall{text-align:left}.ierr{color:#a33;min-height:1.2em;font-size:14px}.jWho{display:flex;flex-direction:column;gap:10px}.jWho .ibtn{width:100%;font-size:18px}.ismall a{color:#7a4a2a}
 .islCard{left:50%;bottom:16px;transform:translateX(-50%);background:#f4e6c8;border:3px solid #7a4a2a;border-radius:6px;padding:12px 14px;max-width:360px;width:calc(100% - 32px);box-shadow:0 4px 0 #4a2a1a}
 .islCard p{margin:4px 0 6px;font-size:14px}.islCard button+button{background:#b8a07a;border-bottom-color:#7a6040}`;
     document.head.appendChild(s);
@@ -321,7 +321,7 @@
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const ask = (msg) => { // passcode screen: 6 dots + a keypad (phone keyboard and PC number keys work too)
       let code = '', busy = false;
-      el.innerHTML = `<div class="ibox pin"><img src="icons/icon-192.png" alt=""><h2>Welcome to Our Little Island</h2><p>Enter your island code. You only need to do this once on each phone.</p>
+      el.innerHTML = `<div class="ibox pin"><img src="icons/icon-192.png" alt=""><h2>Welcome to Our Little Island</h2><p>Enter your 6-digit code. You only need to do this once on each phone.</p>
         <div class="dots">${'<i></i>'.repeat(6)}</div><p class="ierr">${esc(msg || '')}</p>
         <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => k === '' ? '<span></span>' : `<button type="button" data-k="${k}">${k}</button>`).join('')}</div></div>`;
       const dots = [...el.querySelectorAll('.dots i')];

@@ -5117,14 +5117,19 @@ function socialUI() {
   const hb = $('#holdBtn span'); const txt = holding() ? 'Let go' : (PART && PART.hold === myPeer && !P.hold) ? 'Take their hand' : P.hold ? 'Waiting...' : 'Hold hands'; if (hb.textContent !== txt) { hb.textContent = txt; $('#holdBtn').setAttribute('aria-label', txt); $('#holdBtn').title = txt; }
   if (P.hold && (!PART || (!near() && !holding()))) P.hold = null;
 }
+// No full screen button where the game already fills the screen: opened from an iPhone/iPad Home Screen, or installed on Android.
+const APP_FULL = navigator.standalone === true || !MOUSE && matchMedia('(display-mode: fullscreen)').matches;
+const IPHONE = /iPhone|iPod/.test(navigator.userAgent);
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const fullLabel = () => isFull() ? 'Exit full screen' : 'Full screen';
 async function goFull() {
   const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
   if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
   try { if (!req || document.fullscreenEnabled === false) throw 0; await req.call(el, { navigationUI: 'hide' }); try { await screen.orientation.lock('landscape'); } catch (e) { } }
-  catch (e) { modal('Full screen', `<p>This browser won't let the game go full screen from inside this page.</p><p><b>Android Chrome:</b> open the game link in its own Chrome tab (not inside the Claude app or page), then tap <b>Full</b> again.</p><p><b>iPhone:</b> Safari only allows full screen for videos. Use Share > Add to Home Screen, or turn the phone sideways, which hides most of the bar.</p>`); }
+  catch (e) { modal('Full screen', IPHONE ? `<p>iPhones only let videos go full screen in the browser, but the game is full screen when you open it from your Home Screen:</p><ol><li>Open this page in <b>Safari</b> and tap the <b>Share</b> button (the square with an arrow).</li><li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open the game from its new icon.</li></ol>` : `<p>This browser won't let the game go full screen here.</p><p>Open the game in its own <b>Chrome</b> tab and tap <b>Full screen</b> again, or put it on your Home Screen, where it always opens full screen.</p>`); }
 }
-document.addEventListener('fullscreenchange', () => { const b = $('#fsBtn'); if (b) b.innerHTML = '<span>' + (document.fullscreenElement ? 'Exit' : 'Full') + '</span>'; setTimeout(resize, 100); });
-$('#fsBtn').onclick = goFull;
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { const b = $('#fsBtn'), h = $('#homeFull'); if (b) { b.innerHTML = '<span>' + (isFull() ? 'Exit' : 'Full') + '</span>'; b.setAttribute('aria-label', fullLabel()); } if (h) h.textContent = fullLabel(); setTimeout(resize, 100); });
+$('#fsBtn').onclick = goFull; $('#fsBtn').hidden = APP_FULL;
 $('#zIn').onclick = () => zoomBy(1); $('#zOut').onclick = () => zoomBy(-1);
 $('#waveBtn').onclick = () => { P.emote = { k: 'wave', t: now() }; sfx('chime', .7); };
 $('#emoBtn').onclick = () => { const r = $('#emoRow'); r.hidden = !r.hidden; if (!r.hidden && !r.childElementCount) { r.innerHTML = Object.keys(EMO_GLYPH).map(k => `<button class="btn ghost" data-emo="${k}" aria-label="${k}"><img class="px" alt="" src="${emoBubble(k).toDataURL()}"></button>`).join(''); } };
@@ -5133,10 +5138,9 @@ $('#pushBtn').onclick = () => { if (!near()) return; P.pushT = now(); if (PART) 
 $('#hugBtn').onclick = () => { if (!near()) return; sfx('hug'); jobEv('hug'); P.hugT = now(); P.emote = { k: 'heart', t: now() }; };
 $('#holdBtn').onclick = () => { if (holding() || P.hold) { P.hold = null; return; } if (PART && near()) P.hold = PART.peer; };
 function updatePartnerUI() {
-  const el = $('#partner');
+  const el = $('#partner'), dot = $('#pdot'); if (dot) dot.classList.toggle('on', !!PART);
   if (PART) { el.textContent = PART.name + (partHere() ? ' is here' : ' is in ' + (AREA_NAME[PART.area] || 'the world')); el.classList.add('on'); }
-  const dot = $('#pdot'); if (dot) { dot.classList.toggle('on', !!PART); }
-  else { el.classList.remove('on'); const m = WORLD && WORLD.members ? Object.entries(WORLD.members).find(([id]) => id !== ME.uid) : null; el.textContent = m ? (String(m[1].name || 'Partner').slice(0, 20) + ' was here ' + ago(m[1].seen)) : 'Island code ' + (CODE || ''); }
+  else { el.classList.remove('on'); const m = WORLD && WORLD.members ? Object.entries(WORLD.members).find(([id]) => id !== ME.uid) : null; el.textContent = m ? (String(m[1].name || 'Partner').slice(0, 20) + ' was here ' + ago(m[1].seen)) : 'Waiting for your partner'; }
 }
 function ago(t) { if (!t) return 'a while ago'; const s = (now() - t) / 1000; if (s < 90) return 'just now'; if (s < 3600) return Math.round(s / 60) + ' min ago'; if (s < 86400 * 2) return Math.round(s / 3600) + ' h ago'; return Math.round(s / 86400) + ' days ago'; }
 function tickClock() {
@@ -5228,7 +5232,7 @@ function partnerName() { const m = WORLD && WORLD.members ? Object.entries(WORLD
 $('#pocketBtn').onclick = openPocket;
 $('#menuBtn').onclick = openMenu;
 function openMenu() {
-  modal('Menu', `<h3>Island code</h3><p><span class="code">${esc(fmtCode(CODE))}</span> <button class="btn ghost" id="copyCode">Copy</button></p><p class="small">Your partner opens this same page, taps "Join with a code" and types it in.</p>
+  modal('Menu', `<h3>Play on another phone</h3><p>${inviteHtml()}</p><p><button class="btn ghost" id="copyCode">Copy the ${onSite() ? 'link' : 'code'}</button></p>
   <h3>Scrapbook</h3><p><button class="btn" onclick="openBook()">Open our scrapbook</button> <button class="btn ghost" onclick="closeModal();snapMoment('snap')">Take a photo</button></p>
   <h3>Villagers</h3>${villagersHtml()}
   <h3>You</h3><p><button class="btn ghost" id="editMe">Change name and look</button></p>
@@ -5243,9 +5247,9 @@ function openMenu() {
   <h3>On your phone</h3><p><button class="btn ghost" id="homeHelp">Put it on your Home Screen</button></p>
   <h3>Island</h3><p><button class="btn ghost" id="leave">Leave this island on this device</button></p>
   <p class="small">${db && db.local ? 'Playing offline: progress is saved on this device only.' : 'Saved online and shared with your partner.'} ${ROOM ? 'Live connection on.' : 'Live view unavailable here.'}</p>`, 'menu');
-  $('#copyCode').onclick = () => { navigator.clipboard?.writeText(fmtCode(CODE)).then(() => toast('Code copied'), () => toast('Copy not allowed, read it out instead')); };
+  $('#copyCode').onclick = () => { navigator.clipboard?.writeText(onSite() ? siteLink() : fmtCode(CODE)).then(() => toast(onSite() ? 'Link copied' : 'Code copied'), () => toast('Copy not allowed, read it out instead')); };
   $('#menuHow').onclick = () => howToPlay(); $('#editMe').onclick = () => openCreator(false);
-  tabify($('#mBody'), [['island', 'Island', ['Scrapbook', 'Island code', 'How to play', 'On your phone', 'Island']], ['people', 'People', ['Villagers', 'You', 'Play as']], ['settings', 'Settings', ['Controls', 'Time of day', 'Weather', 'Sound', 'Music', 'Nature sounds']]], () => menuTab, t => { menuTab = t; });
+  tabify($('#mBody'), [['island', 'Island', ['Scrapbook', 'Play on another phone', 'How to play', 'On your phone', 'Island']], ['people', 'People', ['Villagers', 'You', 'Play as']], ['settings', 'Settings', ['Controls', 'Time of day', 'Weather', 'Sound', 'Music', 'Nature sounds']]], () => menuTab, t => { menuTab = t; });
   $('#mBody').addEventListener('click', e => {
     const c = e.target.closest('[data-ctl]'); if (c) { settings.controls = c.dataset.ctl; saveSettings(); applyControls(); openMenu(); }
     const sx = e.target.closest('[data-sex]'); if (sx) { if (normLook(ME.look).sex !== sx.dataset.sex) { ME.look = { ...(sx.dataset.sex === 'F' ? PARTNER_LOOK : DEFAULT_LOOK) }; saveMe(); saveMember(); } openMenu(); return; }
@@ -5257,7 +5261,7 @@ function openMenu() {
   $('#homeHelp').onclick = () => modal('Put it on your Home Screen', `<p>Then it opens like an app, full screen, in one tap.</p>
     <h3>iPhone</h3><p>Open the game link in <b>Safari</b>. Tap the <b>Share</b> button (the square with an arrow), scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</p>
     <h3>Android</h3><p>Open the game link in <b>Chrome</b>. Tap the <b>three dots</b> at the top right, then <b>Add to Home screen</b> (or <b>Install app</b>), then <b>Add</b>.</p>
-    <p class="small">Turn your phone sideways to play. Your island code is <b>${esc(fmtCode(CODE))}</b> if you ever need to join again.</p>`, 'help');
+    <p class="small">Turn your phone sideways to play.</p>`, 'help');
   $('#leave').onclick = () => { try { localStorage.removeItem('isl-code'); } catch (e) { } if (ME.uid && db) W('me', () => db.doc('data/users/' + ME.uid + '/me').set({ code: null, name: ME.name, look: ME.look })).then(() => location.reload()); else location.reload(); };
 }
 let menuTab = 'island';
@@ -5316,15 +5320,19 @@ function saveMember() { if (!CODE) return; W(wpath(), () => db.doc(wpath()).upda
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
 const fmtCode = c => c ? c.slice(0, 3) + '-' + c.slice(3) : '';
+const onSite = () => !!(db && db.home);
+const siteLink = () => location.origin + location.pathname; // the plain link: never the ?k= address, which holds the key to the save
+const inviteHtml = () => onSite() ? `Your partner opens <b>${esc(location.host)}</b> on their phone, types the same 6-digit code you use and taps their name. If they land on a different island, they tap <b>Islands</b> on the home screen and join this one.` : `Your partner opens this same page, taps "Join with a code" and types <b>${esc(fmtCode(CODE))}</b>.`;
 const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 function showTitle(msg) {
   const t = $('#title'); t.hidden = false;
   splashDone(); t.classList.remove('home'); if (!$('#titleBox') || $('#title .logo')) t.innerHTML = '<div class="panel" id="titleBox"></div>';
-  $('#titleBox').innerHTML = `<div class="logo"><img src="ui/logo.svg" alt="Our Little Island" width="350" height="178"></div><p>A cosy island for two. One of you starts the island, the other joins with its 6-letter code.</p>${msg ? `<p class="small">${esc(msg)}</p>` : ''}
-  <button class="btn" id="newIsl">Start a new island</button><button class="btn alt" id="joinIsl">Join with a code</button>
+  $('#titleBox').innerHTML = `<div class="logo"><img src="ui/logo.svg" alt="Our Little Island" width="350" height="178"></div><p>A cosy island for two. One of you starts the island, the other joins it.</p>${msg ? `<p class="small">${esc(msg)}</p>` : ''}
+  <button class="btn" id="newIsl">Start a new island</button>${onSite() ? '<button class="btn alt" id="islMgr">Join an island</button>' : '<button class="btn alt" id="joinIsl">Join with a code</button>'}${APP_FULL ? '' : `<button class="btn ghost" id="homeFull">${fullLabel()}</button>`}
   <div id="joinBox" hidden><input type="text" id="codeIn" placeholder="ABC-123" maxlength="7" autocapitalize="characters" style="text-align:center;font-size:22px;letter-spacing:3px;margin:6px 0"><button class="btn" id="joinGo">Join island</button></div>
   <p class="small">${db && db.local ? 'Offline mode: saves on this device only.' : ''}</p>`;
   $('#newIsl').onclick = async () => { const code = newCode(); await db.doc('worlds/' + code).set({ created: now(), speed: 1, members: {} }); enterWorld(code, true); };
+  if (!APP_FULL) $('#homeFull').onclick = goFull; if (onSite()) { $('#islMgr').onclick = () => window.islIslands(); return; }
   $('#joinIsl').onclick = () => { $('#joinBox').hidden = false; $('#codeIn').focus(); };
   $('#joinGo').onclick = async () => { const code = cleanCode($('#codeIn').value); if (code.length !== 6) return toast('Codes have 6 letters and numbers'); const s = await db.doc('worlds/' + code).get(); if (!s.exists) return toast('No island with that code yet'); enterWorld(code, true); };
 }
@@ -5339,7 +5347,8 @@ function showHome() {
       <p class="who">Welcome back, <b>${esc(ME.name || 'you')}</b>.<br>${other ? `<span class="dot${on ? ' on' : ''}"></span>${esc(other.name || 'Your partner')} ${on ? 'is on the island now' : ago ? 'was here ' + ago + ' ago' : 'has joined'}` : `<span class="dot"></span>Waiting for your partner to join`}</p>
       <button class="btn big" id="homePlay">Play</button>
       <div class="row2"><button class="btn ghost" id="homeHelp">How to play</button><button class="btn ghost" id="homeSound">Sound: ${settings.sound === false ? 'off' : 'on'}</button></div>
-      <p class="small" style="margin:8px 0 0">Island code <b>${fmtCode(CODE)}</b>${other ? '' : '. Share it so your partner can join'}</p></div>`;
+      <div class="row2" id="homeRow">${APP_FULL ? '' : `<button class="btn ghost" id="homeFull">${fullLabel()}</button>`}</div></div><p class="turn">Turn your phone sideways for the best view</p>`;
+    if (!APP_FULL) $('#homeFull').onclick = goFull;
     $('#homePlay').onclick = homePlay; $('#homeHelp').onclick = howToPlay;
     $('#homeSound').onclick = () => { settings.sound = settings.sound === false; saveSettings(); if (settings.sound !== false) { audioOn(); sfx('chime'); } draw(); }; };
   draw(); const iv = setInterval(() => { if (STARTED || t.hidden) return clearInterval(iv); draw(); }, 20000);
@@ -5417,7 +5426,7 @@ function showAway() {
   const sold = shopNow().last.filter(e => e.t > since); if (since && sold.length) { const c = sold.reduce((a, e) => a + e.c, 0); items.push(`The stall sold ${sold.length} thing${sold.length > 1 ? 's' : ''} for ${c} coins${shopNow().till ? ', the tin is waiting to be emptied' : ''}`); }
   coupleAway(items, since);
   const un = unreadCount(); if (un) items.push(`${un} unread letter${un > 1 ? 's' : ''} in the mailbox`);
-  if (!since) { modal('Welcome to the island', `<p>Some carrots are already ripe by the farm gate: pick them, pop them in the ferry crate on the shore and your stall in Larkhaven sells them, even while you're both away. Then dig, plant and water some more. The job line under the clock shows what to try next.</p><p>Your island code is <span class="code">${esc(fmtCode(CODE))}</span>. Your partner joins with it from this same page.</p><p class="small">${MOUSE ? 'Walk with WASD or the arrow keys, or click. Click things to use them.' : settings.controls === 'joy' ? 'Slide your thumb anywhere to walk, then tap things next to you to use them. Tap-to-walk is in Menu.' : 'Tap to walk and act. Press and hold to walk towards your finger. Switch to a joystick in Menu.'}</p>`, 'away'); return; }
+  if (!since) { modal('Welcome to the island', `<p>Some carrots are already ripe by the farm gate: pick them, pop them in the ferry crate on the shore and your stall in Larkhaven sells them, even while you're both away. Then dig, plant and water some more. The job line under the clock shows what to try next.</p><p>${inviteHtml()}</p><p class="small">${MOUSE ? 'Walk with WASD or the arrow keys, or click. Click things to use them.' : settings.controls === 'joy' ? 'Slide your thumb anywhere to walk, then tap things next to you to use them. Tap-to-walk is in Menu.' : 'Tap to walk and act. Press and hold to walk towards your finger. Switch to a joystick in Menu.'}</p>`, 'away'); return; }
   if (!items.length) return;
   modal('While you were away', `<ul class="away">${items.map(i => `<li>${i}</li>`).join('')}</ul>`, 'away');
 }
@@ -6321,7 +6330,7 @@ function arrEnd(skipped) {
   if (skipped || !walkablePx(P.x, P.y)) { P.path = null; P.tasks = []; const [x, y] = A.replay ? [A.from[0] / T - .5, A.from[1] / T - .5] : islandArrive(); P.x = (x + .5) * T; P.y = (y + .5) * T; } FERRY.asked = true;
   lastPres = ''; sendPresence(); if (A.replay) return;
   const after = () => tutMaybeStart(); if (A.two) return after();
-  modal('One more thing', `<p>This island is for two. Your island code is <span class="code">${esc(fmtCode(CODE))}</span></p><p>Send it to your partner with the game link. They tap "Join with a code" and type it in, and you can find it again in the Menu.</p><button class="btn" id="arrOk" style="width:100%">Start exploring</button>`, 'code', after); $('#arrOk').onclick = () => closeModal();
+  modal('One more thing', `<p>This island is for two.</p><p>${inviteHtml()}</p><p>You can find this again in the Menu.</p><button class="btn" id="arrOk" style="width:100%">Start exploring</button>`, 'code', after); $('#arrOk').onclick = () => closeModal();
 }
 { const _bp = beginPlay, _tm = tutMaybeStart, _sa = showAway, _hp = howToPlay; let hold = false;
   tutMaybeStart = function () { if (hold || ARRIVE) return; _tm(); }; showAway = function () { if (hold || ARRIVE) return; _sa(); };
