@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" type="image/png" href="ui/icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Our Island">
@@ -144,6 +145,9 @@ textarea{min-height:90px;resize:vertical}
 @keyframes drift{from{transform:scale(1) translate(0,0)}to{transform:scale(1.06) translate(-1.5%,1%)}}
 .logo{position:relative;text-align:center;color:#fff4dc;line-height:.95}
 .logo b{display:block;font:600 clamp(38px,8vw,72px)/1 "Pixelify Sans",system-ui,sans-serif;letter-spacing:1px;text-shadow:3px 0 #3a1d14,-3px 0 #3a1d14,0 3px #3a1d14,0 -3px #3a1d14,3px 3px #3a1d14,-3px 3px #3a1d14,3px -3px #3a1d14,-3px -3px #3a1d14,0 7px #2a140c}
+.logo img{display:block;margin:0 auto;height:auto;width:min(560px,86vw,78vh)}
+.title.home .logo img{width:min(480px,82vw,74vh)}.title .panel .logo img{width:min(300px,100%)}
+@media (max-height:460px){#splash .logo img{width:min(300px,60vw)}#title.home{flex-direction:row;gap:20px}.title.home .logo img{width:min(330px,42vw)}}
 .logo i{display:block;font:400 clamp(15px,2.6vw,20px)/1.2 "Pixelify Sans",system-ui,sans-serif;font-style:normal;margin-top:8px;text-shadow:2px 0 #3a1d14,-2px 0 #3a1d14,0 2px #3a1d14,0 -2px #3a1d14}
 #splash .load{position:relative;width:min(320px,70vw);padding:6px 8px 8px;text-align:center;font-size:14px}
 #splash .track{height:12px;background:#d6b886;border:2px solid var(--wood);border-radius:3px;overflow:hidden;margin-top:5px}
@@ -336,7 +340,7 @@ div.bslot{cursor:default;opacity:.7}
 </head>
 <body>
 <div id="splash" role="status" aria-live="polite"><img class="art" src="ui/splash.png" alt=""><div class="shade"></div>
-  <div class="logo"><b>Our Little Island</b><i>a cosy island for two</i></div>
+  <div class="logo"><img src="ui/logo.svg" alt="Our Little Island" width="350" height="178"><i>a cosy island for two</i></div>
   <div class="heart" aria-hidden="true">&#9829;</div>
   <div class="load panel"><span id="splashMsg">Rowing over to the island...</span><div class="track"><div class="fill" id="splashFill"></div></div></div>
 </div>
@@ -379,7 +383,7 @@ setTimeout(function () { window.splashDone(); }, 30000); /* never leave the spla
 <div id="rot">Turn your phone sideways for the best view</div>
 <script>window.ISL_CFG={"url": "https://jedopjkushsytoludkum.supabase.co", "anon": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImplZG9wamt1c2hzeXRvbHVka3VtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMzQ0NTgsImV4cCI6MjExMzYxMDQ1OH0.oxl_re--Z75a1tcRnDFV5kwcc0wGLmLdqlJ6jbj5-J0", "vapid": "BAVKdP8TrZfGoJmiDAgR2cf0X_f0I6XCHetmGByMc-KOLsvrHwpUfKlSV6gcFugt0zUJ6AOo63ufn46krIBXRX8"};</script>
 <script src="vendor/supabase-2.120.1.js"></script>
-<script src="home.js?v=20261223-b34284d4"></script>
-<script src="game.js?v=20261223-b34284d4"></script>
+<script src="home.js?v=20261223-3c922f27"></script>
+<script src="game.js?v=20261223-3c922f27"></script>
 </body>
 </html>

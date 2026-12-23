@@ -5618,7 +5618,7 @@ const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').s
 function showTitle(msg) {
   const t = $('#title'); t.hidden = false;
   splashDone(); t.classList.remove('home'); if (!$('#titleBox') || $('#title .logo')) t.innerHTML = '<div class="panel" id="titleBox"></div>';
-  $('#titleBox').innerHTML = `<div class="logo" style="color:var(--wood2)"><b style="font-size:40px;text-shadow:none">Our Little Island</b></div><p>A cosy island for two. One of you starts the island, the other joins with its 6-letter code.</p>${msg ? `<p class="small">${esc(msg)}</p>` : ''}
+  $('#titleBox').innerHTML = `<div class="logo"><img src="ui/logo.svg" alt="Our Little Island" width="350" height="178"></div><p>A cosy island for two. One of you starts the island, the other joins with its 6-letter code.</p>${msg ? `<p class="small">${esc(msg)}</p>` : ''}
   <button class="btn" id="newIsl">Start a new island</button><button class="btn alt" id="joinIsl">Join with a code</button>
   <div id="joinBox" hidden><input type="text" id="codeIn" placeholder="ABC-123" maxlength="7" autocapitalize="characters" style="text-align:center;font-size:22px;letter-spacing:3px;margin:6px 0"><button class="btn" id="joinGo">Join island</button></div>
   <p class="small">${db && db.local ? 'Offline mode: saves on this device only.' : ''}</p>`;
@@ -5633,7 +5633,7 @@ function showHome() {
   const t = $('#title'); t.hidden = false; t.classList.add('home'); $('#hud').hidden = true;
   const draw = () => { if (STARTED || t.hidden) return; const other = Object.entries((WORLD && WORLD.members) || {}).filter(([id]) => id !== ME.uid).map(([, m]) => m).sort((a, b) => (b.seen || 0) - (a.seen || 0))[0];
     const on = other && now() - (other.seen || 0) < 2.5 * 60000, ago = other && other.seen ? fmtLeft(now() - other.seen) : '';
-    t.innerHTML = `<div class="logo"><b>Our Little Island</b><i>a cosy island for two</i></div><div class="panel" id="titleBox">
+    t.innerHTML = `<div class="logo"><img src="ui/logo.svg" alt="Our Little Island" width="350" height="178"><i>a cosy island for two</i></div><div class="panel" id="titleBox">
       <p class="who">Welcome back, <b>${esc(ME.name || 'you')}</b>.<br>${other ? `<span class="dot${on ? ' on' : ''}"></span>${esc(other.name || 'Your partner')} ${on ? 'is on the island now' : ago ? 'was here ' + ago + ' ago' : 'has joined'}` : `<span class="dot"></span>Waiting for your partner to join`}</p>
       <button class="btn big" id="homePlay">Play</button>
       <div class="row2"><button class="btn ghost" id="homeHelp">How to play</button><button class="btn ghost" id="homeSound">Sound: ${settings.sound === false ? 'off' : 'on'}</button></div>
