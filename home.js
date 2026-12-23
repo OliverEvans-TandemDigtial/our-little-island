@@ -283,7 +283,7 @@
         show(); if (code.length < 6) return;
         busy = true; el.querySelector('.ierr').textContent = 'Checking...';
         const { data, error } = await sb0.rpc('house_join', { code });
-        if (error) { removeEventListener('keydown', onKey); return ask(/too many/.test(error.message) ? 'Too many tries. Please wait an hour and try again.' : "That code didn't match. Try again."); }
+        if (error) { removeEventListener('keydown', onKey); return ask(/too many/.test(error.message) ? 'Too many wrong tries. Please wait a few hours and try again.' : "That code didn't match. Try again."); }
         removeEventListener('keydown', onKey); pick(data);
       };
       const onKey = e => { if (/^[0-9]$/.test(e.key)) press(+e.key); else if (e.key === 'Backspace') press('⌫'); };
