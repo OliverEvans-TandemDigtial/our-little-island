@@ -2189,7 +2189,7 @@ function buyAnimal(v, kk) {
 function farmNewHtml(id) { // the coop/barn panel: who sells what, and who is on the way
   const kinds = Object.entries(AKIND).filter(([, k]) => k.home === id && !k.old), on = aOrders(id);
   return `<h3>New animals</h3>${on.length ? `<p>On the way: ${on.map(o => `<b>${esc(o.name)}</b> the ${AKIND[o.k].name.toLowerCase()} (${clockTxt(o.due)})`).join(', ')}</p>` : ''}
-    <p class="small">${kinds.map(([kk, k]) => `${VBY[ASELL[kk]] ? VBY[ASELL[kk]].name : 'The farmers'} sells ${k.name.toLowerCase()}s (${k.cost} coins)`).join('. ')}. Find them in Larkhaven and look in the Trade tab when you chat. Good friends get a better price.</p>`;
+    <p class="small">${kinds.map(([kk, k]) => `${VBY[ASELL[kk]] ? VBY[ASELL[kk]].name : 'The farmers'} sells ${k.many || k.name.toLowerCase() + 's'} (${k.cost} coins)`).join('. ')}. Find them in Larkhaven and look in the Trade tab when you chat. Good friends get a better price.</p>`;
 }
 
 // ---- asks: small requests every couple of days
@@ -3420,7 +3420,7 @@ function homeRestore(a) { // reload inside a room: build it again and stand by i
   const R = AREAS[a].room; P.x = (R.door + .5) * T; P.y = (R.h - 2 + .4) * T; P.dir = 3;
 }
 function homeCSS() { if ($('#homeCss')) return; const st = document.createElement('style'); st.id = 'homeCss'; st.textContent = `
-#decoBtn{position:absolute;left:10px;top:calc(env(safe-area-inset-top,0px) + 74px);z-index:5}
+#decoBtn{position:absolute;left:max(var(--ex),env(safe-area-inset-left));top:calc(env(safe-area-inset-top,0px) + 74px);z-index:5}
 #deco{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);transform:translateX(-50%);width:min(640px,96vw);z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 10px}
 #deco .dh{flex:1 1 100%;font-size:13px;line-height:1.2}
 #deco .dh .small{margin-left:6px}
@@ -3656,7 +3656,7 @@ const JOBS = [
   { id: 'pet', k: 'pet', n: 1, text: 'Pet one of your hens (tap her)', r: 10 },
   { id: 'eggs', k: 'produce', n: 1, text: 'Collect eggs from the coop', r: 20 },
   { id: 'boat', k: 'project:boat', n: 1, text: 'Mend the rowboat', r: 0 },
-  { id: 'barn', k: 'project:barn', n: 1, text: 'Build the barn and get a cow or sheep', r: 0 },
+  { id: 'barn', k: 'project:barn', n: 1, text: 'Build the barn for cows and sheep', r: 0 },
   { id: 'bridge', k: 'project:bridge', n: 1, text: 'Build the bridge to Bramble Wood', r: 0 },
 ];
 let JOBD = { c: {}, done: {} }, jobAdd = {}, jobSeen = false; var jobTimer = 0;
@@ -3771,7 +3771,7 @@ const AKIND = {
   hen: { name: 'Hen', baby: 'Chick', home: 'coop', cost: 150, item: 'eggs', k: 'critter/hen', names: ['Clementine', 'Nugget', 'Pearl', 'Hazel', 'Dot', 'Marigold', 'Pickle', 'Wren', 'Buttercup', 'Fern'] },
   cow: { name: 'Cow', baby: 'Calf', home: 'barn', cost: 450, item: 'milk', k: 'critter/cow', kid: 'critter/calf', graze: 'critter/cow-graze', names: ['Daisy', 'Bluebell', 'Toffee', 'Primrose', 'Moo', 'Honey', 'Mabel', 'Fudge'] },
   goat: { old: true, name: 'Goat', baby: 'Kid', home: 'barn', cost: 400, item: 'milk', k: 'critter/goat', names: ['Biscuit', 'Pepper', 'Juniper', 'Bramble', 'Thistle', 'Clover'] },
-  sheep: { name: 'Sheep', baby: 'Lamb', home: 'barn', cost: 500, item: 'wool', k: 'critter/sheep', names: ['Dumpling', 'Cloud', 'Muffin', 'Puddle', 'Snowball', 'Tansy'] },
+  sheep: { name: 'Sheep', many: 'sheep', baby: 'Lamb', home: 'barn', cost: 500, item: 'wool', k: 'critter/sheep', names: ['Dumpling', 'Cloud', 'Muffin', 'Puddle', 'Snowball', 'Tansy'] },
 };
 const GROW_DAYS = 2, BREED_DAYS = 2, KEEP = 3;
 let FARMD = { a: {}, breed: {}, gone: [], hay: {}, order: [] }, farmRedraw = null, feedT = 0;
@@ -3964,7 +3964,7 @@ function openFarmB(id) {
       <ul class="jobs"><li><span>&middot;</span><div><img class="px" alt="" src="${src('prop/hay-trough')}" style="width:30px;vertical-align:middle"> <b>${hay} hay</b> in the trough${hungry ? `, <b>${hungry} hungry</b> today` : ''}</div><button class="btn" id="fbHay"${POCKET.hay ? '' : ' disabled'}>${POCKET.hay ? 'Put in ' + POCKET.hay : 'No hay on you'}</button></li></ul>
       <p><button class="btn ghost" id="fbOrder"${s.purse < HAY_BUY.cost ? ' disabled' : ''}>Ask Ned for ${HAY_BUY.n} hay (${HAY_BUY.cost} coins)</button> <span class="small">Or cut long grass with the scythe, or grow a hay field.</span></p>
       ${farmNewHtml(id)}
-      ${kinds.map(([kk, k]) => { const ad = mine.filter(([, a]) => a.k === kk && aAdult(a, t)).length, wait = (FARMD.breed[id + kk] || 0) + BREED_DAYS * DAY - t; return ad >= 2 ? `<p>${wait > 0 ? `<span class="small">Your ${k.name.toLowerCase()}s can have another ${k.baby.toLowerCase()} in ${fmtLeft(wait)}.</span>` : `<button class="btn alt" data-breed="${kk}" ${full ? 'disabled' : ''}>A ${k.baby.toLowerCase()} for your ${k.name.toLowerCase()}s</button>`}</p>` : ''; }).join('')}
+      ${kinds.map(([kk, k]) => { const ad = mine.filter(([, a]) => a.k === kk && aAdult(a, t)).length, wait = (FARMD.breed[id + kk] || 0) + BREED_DAYS * DAY - t; return ad >= 2 ? `<p>${wait > 0 ? `<span class="small">Your ${k.many || k.name.toLowerCase() + 's'} can have another ${k.baby.toLowerCase()} in ${fmtLeft(wait)}.</span>` : `<button class="btn alt" data-breed="${kk}" ${full ? 'disabled' : ''}>A ${k.baby.toLowerCase()} for your ${k.many || k.name.toLowerCase() + 's'}</button>`}</p>` : ''; }).join('')}
       <p class="small">${s.purse} coins in the purse. Eggs, milk and wool sell at your stall.</p>`; };
   modal(b.name, '', 'farmb', () => { farmRedraw = null; }); farmRedraw = () => { if (openPanel === 'farmb') draw(); }; draw();
   $('#mBody').onclick = e => { const t = now(), s = shopNow();
@@ -5156,8 +5156,10 @@ function hudLayout() {
   if (bar && bb && bb.width) {
     const up = Math.round(innerHeight - bar.top + 8), small = HUD_SMALL.matches, beside = bb.left >= bar.right + 8;
     const at = !beside ? up : Math.round(innerHeight - bar.bottom + (small ? (bar.height - bb.height) / 2 : 0));
-    br.style.bottom = at + 'px'; br.style.setProperty('--pop', up - at + 'px'); br.style.setProperty('--low', 8 - at + 'px'); $('#hint').style.bottom = up + 'px';
+    br.style.bottom = at + 'px'; br.style.setProperty('--pop', up - at + 'px'); br.style.setProperty('--low', (small ? 12 : 8) - at + 'px'); $('#hint').style.bottom = up + 'px';
   }
+  // at the top edge of a map the view cannot scroll further, so the clock box would cover what is up there: see through it and tap through it
+  const tb0 = box('#tl'); if (tb0) { const s = Z / dpr, x = (P.x - camX) * s, y = (P.y - camY) * s; $('#tl').classList.toggle('under', camY < 1 && y > tb0.top && y - 3 * T * s < tb0.bottom && x > tb0.left - T * s && x < tb0.right + T * s); }
   const c = $('#tut'), side = innerHeight < 560 && innerWidth > innerHeight;
   if (c) c.classList.toggle('side', side); hud.classList.toggle('tight', !!(c && !c.hidden && side && innerHeight < 380)); // the tour card says what to do, so the job line steps aside
   const deco = $('#decoBtn'), tl = low('#tl'); if (deco) deco.style.top = Math.round(tl + 6) + 'px';
@@ -5818,7 +5820,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
   if (a.startsWith('make:')) { const r = RECIPES.find(x => x.id === a.slice(5)); if (r) { makeIt(r); craftDraw(); } } });
 { const st = document.createElement('style'); st.textContent = `
 #reel{position:fixed;inset:0;z-index:40;display:none;touch-action:none;user-select:none;-webkit-user-select:none}#reel.on{display:block}
-#reel .rbox{position:absolute;right:max(14px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:flex;gap:10px;align-items:center;padding:8px 10px}
+#reel .rbox{position:absolute;right:max(var(--ex),env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:flex;gap:10px;align-items:center;padding:8px 10px}
 #reelCv{width:102px;height:360px;image-rendering:pixelated;max-height:62vh;width:auto}
 #reel .rside{display:flex;flex-direction:column;gap:6px;max-width:150px}#reel .rside small{font-size:13px;line-height:1.3}
 .recs{display:flex;flex-direction:column;gap:6px}.rec{display:flex;gap:10px;align-items:center;padding:6px;border-radius:6px;background:rgba(255,244,220,.45)}.rec .rtxt{flex:1;min-width:0}
@@ -6373,7 +6375,7 @@ addEventListener('keydown', e => { if (!ARRIVE) return; if (e.key === 'Tab') ret
 { const s = document.createElement('style'); s.textContent = `
 #arr{position:fixed;inset:0;z-index:15;cursor:pointer}#arr.letterOn{background:#140c10;cursor:default;display:flex;align-items:center;justify-content:center;overflow:auto}
 .arrLet{display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;max-width:560px;margin:auto}.paper{background:#fff4dc;border:3px solid #cfa465;box-shadow:0 0 0 3px #5a2e22;color:#5a2e22;padding:14px 20px;font-size:16px;line-height:1.35}.paper p{margin:0 0 8px;animation:cin 1s backwards}.paper p:last-child{margin:0;text-align:right}
-#arrSkip{position:absolute;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:2}
+#arrSkip{position:absolute;top:max(var(--ey),env(safe-area-inset-top));right:max(var(--ex),env(safe-area-inset-right));z-index:2}
 #arr .cbar{position:absolute;left:0;right:0;top:0;height:max(18px,env(safe-area-inset-top));background:#140c10;animation:cbt .7s ease-out}#arr .cbar.b{top:auto;bottom:0;height:auto;display:flex;gap:14px;align-items:center;justify-content:center;padding:10px 18px calc(12px + env(safe-area-inset-bottom));color:#fff4dc;animation:cbb .7s ease-out;min-height:76px}
 #arrPic{width:64px;height:64px;object-fit:contain;flex:none}#arr .cbar.b>div{max-width:560px;flex:1}#arrWho{color:#ffd88a}#arrTxt{margin:2px 0 0;font-size:17px;line-height:1.3;min-height:44px;animation:cin .6s}#arr .cbar i{font-style:normal;color:#ffd88a;animation:arb .9s infinite alternate}@keyframes arb{to{transform:translateY(4px)}}
 @media(max-height:380px){.paper{font-size:14px;padding:10px 16px}.paper p{margin-bottom:5px}}
