@@ -853,18 +853,18 @@ function fenceSet(key, v) {
   if (!o && v !== 'f' && ((x >= PASTURE.x0 && x <= PASTURE.x1 && (y === PASTURE.y0 || y === PASTURE.y1)) || ((x === PASTURE.x0 || x === PASTURE.x1) && y >= PASTURE.y0 && y <= PASTURE.y1))) return; // a gate on the old (Dec 14) pasture fence
   if (v === 'f' || v === 'g') {
     if (!o) { const c = A.SOLID.get(x + ',' + y); if (c && !c.fence) return; o = { id: 'bfence' + key, kind: 'fence', fence: true, built: true, tx: x, ty: y, x: (x + .5) * T, y: (y + 1) * T - 4, solid: [] }; A.OBJ.push(o); A.OBJ_BY[o.id] = o; FENCE_AT.set(x + ',' + y, o); }
-    o.gate = v === 'g'; o.solid = o.gate ? [] : [[x, y]]; if (o.gate) A.SOLID.delete(x + ',' + y); else A.SOLID.set(x + ',' + y, o);
+    o.gate = v === 'g'; const op = o.gate && gateOpen(gateKey(x, y, 'island')); o.solid = op ? [] : [[x, y]]; if (op) A.SOLID.delete(x + ',' + y); else A.SOLID.set(x + ',' + y, o);
   } else if (o) {
     if (o.built) { const i = A.OBJ.indexOf(o); if (i >= 0) A.OBJ.splice(i, 1); delete A.OBJ_BY[o.id]; A.SOLID.delete(x + ',' + y); FENCE_AT.delete(x + ',' + y); }
     else { o.gate = false; o.solid = [[x, y]]; A.SOLID.set(x + ',' + y, o); }
   }
 }
-function fenceWrite(key, v) { FENCES[key] = v; fenceSet(key, v); W(wpath('state/fences'), async () => { const ref = db.doc(wpath('state/fences')); const s = await ref.get(); if (s.exists) await ref.update({ f: { [key]: v } }); else await ref.set({ f: { [key]: v } }); }); }
+function fenceWrite(key, v) { if (gateOpen('island:' + key)) GATES.write(d => { d.g['island:' + key] = 0; }); FENCES[key] = v; penChange(() => fenceSet(key, v)); W(wpath('state/fences'), async () => { const ref = db.doc(wpath('state/fences')); const s = await ref.get(); if (s.exists) await ref.update({ f: { [key]: v } }); else await ref.set({ f: { [key]: v } }); }); }
 function fenceAction(tx, ty) {
   if (AREA !== 'island') return toast('Fences are for your island');
   const key = tx + '_' + ty, o = FENCE_AT.get(tx + ',' + ty);
   if (o) {
-    if (!o.gate) { fenceWrite(key, 'g'); sfx('gate'); logEv('fence'); return toast('Made it a gate'); }
+    if (!o.gate) { fenceWrite(key, 'g'); sfx('gate'); logEv('fence'); return toast('Made it a gate. Put the fence tool away, then tap it to open and shut'); }
     if (!o.built) { fenceWrite(key, 'f'); sfx('gate'); return toast('Closed the gate up again'); }
     if (tileHasPerson(tx, ty)) return toast('Someone is standing in the gateway');
     fenceWrite(key, 0); sfx('rustle'); give('wood', 1, true); return toast('Took the fence down (+1 wood)');
@@ -872,7 +872,7 @@ function fenceAction(tx, ty) {
   const c = tileCls(tx, ty); if (c === 0 || c === 4) return toast("Fences can't go there");
   if (SOLID.get(tx + ',' + ty) || isSolid(tx, ty)) return toast('Something is in the way');
   if (PLOTS[key]?.t) return toast('That soil is dug. Fence round it instead');
-  if (tileHasPerson(tx, ty)) return toast('Someone is standing there');
+  if (tileHasPerson(tx, ty) || Object.values(ANIM_AT).some(p => p && !p.carry && Math.abs(p.x - (tx + .5) * T) < 10 && Math.floor((p.y - 1) / T) === ty)) return toast('Someone is standing there');
   if ((AREAS.island?.exits || []).some(e => tx >= e.x0 && tx <= e.x1 && ty >= e.y0 && ty <= e.y1) || (tx === DOOR_X && ty === DOOR_Y)) return toast('Keep that spot clear');
   if (!(POCKET.wood > 0)) return toast('Each fence piece needs 1 wood. Chop a tree');
   POCKET.wood--; savePocket(); fenceWrite(key, 'f'); sfx('hammer'); logEv('fence');
@@ -1024,15 +1024,15 @@ function objState(o, t = now()) {
 }
 // Things that should stop your feet but were put down as walk-through (or whose picture covers more ground than their one solid tile).
 // They live beside SOLID, not in it: fences, saplings and soil already saved on those tiles keep their place, and the tile is free again once the thing has gone.
-const FIRM = /^(site\/planks|coast\/(driftwood-log|rock-pool)|prop\/(basket-bread|watering-can-tin)|pond\/stones)$/;
+const FIRM = /^(site\/planks|coast\/(driftwood-log|rock-pool)|prop\/(basket-bread|watering-can-tin|fence-gate|gate-wood)|pond\/stones)$/;
 function firmAt(tx, ty) {
   if (isRoom()) return null;
   if (!SOLID.firm || SOLID.firmN !== OBJ.length) { const M = SOLID.firm = new Map(); SOLID.firmN = OBJ.length;
     for (const o of OBJ) { if (!FIRM.test(o.k)) continue; const w = (SIZES[o.k] || [16])[0], l = o.x - w / 2, y = Math.floor((o.y - 2) / T);
       for (let x = Math.floor(l / T); x * T < l + w; x++) if (Math.min(l + w, (x + 1) * T) - Math.max(l, x * T) >= 6) M.set(x + ',' + y, o); } }
-  const o = SOLID.firm.get(tx + ',' + ty); return o && objState(o).present ? o : null;
+  const o = SOLID.firm.get(tx + ',' + ty); return o && objState(o).present && !(WGATE.test(o.k) && (GATE_PASS || gateOpen(gateKey(tx, ty), o.k))) ? o : null;
 }
-const isSolid = (tx, ty) => { const o = SOLID.get(tx + ',' + ty); if (!o) return !!firmAt(tx, ty); if (o.id === 'cottage' || o.fence) return true; const s = objState(o); if (!s.present) return false; if (o.kind === 'tree' && s.mode === 'sapling') return false; return true; };
+const isSolid = (tx, ty) => { const o = SOLID.get(tx + ',' + ty); if (!o) return !!firmAt(tx, ty); if (o.fence) return !(GATE_PASS && o.gate); if (o.id === 'cottage') return true; const s = objState(o); if (!s.present) return false; if (o.kind === 'tree' && s.mode === 'sapling') return false; return true; };
 const walkable = (tx, ty) => { const fy = ferryTile(tx, ty); if (fy !== null) return fy; const c = tileCls(tx, ty); return c !== 0 && !isSolid(tx, ty); };
 // front rails sit on the dock's last row of boards: drawn in the y-sort at the rail's foot, so people behind them are behind them
 function railFront(dl) { const r = GROUND && GROUND.rfg; if (!r) return;
@@ -1084,10 +1084,10 @@ function queueTask(tg) {
 }
 function startTask() {
   const tg = P.tasks[0]; if (!tg) { P.path = null; return; }
-  if (tg.type === 'walk') { const p = bfs(...ptile(), [[tg.tx, tg.ty]]) || bfs(...ptile(), neighbours(tg.tx, tg.ty)); P.path = p ? p.slice(1) : null; if (!p) { P.tasks.shift(); startTask(); } return; }
+  if (tg.type === 'walk') { const p = gbfs(...ptile(), [[tg.tx, tg.ty]]) || gbfs(...ptile(), neighbours(tg.tx, tg.ty)); P.path = p ? p.slice(1) : null; if (!p) { P.tasks.shift(); startTask(); } return; }
   if (inReach(tg)) { P.path = null; return; }
   const goals = []; for (const [x, y] of targetTiles(tg)) goals.push(...neighbours(x, y));
-  const p = bfs(...ptile(), goals); if (!p) { toast("Can't reach that"); P.tasks.shift(); startTask(); return; }
+  const p = gbfs(...ptile(), goals); if (!p) { toast("Can't reach that"); P.tasks.shift(); startTask(); return; }
   P.path = p.slice(1);
 }
 function neighbours(x, y) { const r = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && walkable(x + dx, y + dy)) r.push([x + dx, y + dy]); return r; }
@@ -1235,13 +1235,13 @@ async function connectRoom() {
     const pr = p.presence;
     if (!PART || PART.peer !== p.peer) { PART = { peer: p.peer, rx: pr.x, ry: pr.y, anim: 0 }; toast((pr.name || 'Your partner') + ' is here'); }
     const pa = ['village', 'woods', 'cove', 'meadow', 'hills'].includes(pr.a) || (isRoom(String(pr.a)) && AREA_NAME[pr.a]) ? pr.a : 'island'; if (PART.area && PART.area !== pa && !FERRY.ride) toast((pr.name || 'Your partner') + (isRoom(pa) ? ' went into ' + AREA_NAME[pa] : isRoom(PART.area) ? ' came back out' : pa === 'village' ? (PART.area === 'island' ? ' took the ferry to Larkhaven' : ' went to Larkhaven') : AREA_EXTRA[pa] ? ' went to ' + AREA_EXTRA[pa] : ' went home to the island')); if (PART.area !== pa) { PART.rx = +pr.x || 0; PART.ry = +pr.y || 0; }
-    Object.assign(PART, { area: pa, x: +pr.x || 0, y: +pr.y || 0, dir: (pr.d | 0) % 4, moving: !!pr.m, look: pr.look, name: String(pr.name || 'Partner').slice(0, 20), uid: pr.uid, hold: pr.hold || null, hugT: +pr.hug || 0, pushT: +pr.pu || 0, fish: pr.fi || null, kissT: +pr.ks || 0, emote: pr.em || null, tool: pr.tool, swing: +pr.sw || 0, sb: pr.sb || null, fr: pr.fr && typeof pr.fr === 'object' ? { s: String(pr.fr.s), x: +pr.fr.x || 0, y: +pr.fr.y || 0 } : null, fc: !!pr.fc });
+    Object.assign(PART, { area: pa, x: +pr.x || 0, y: +pr.y || 0, dir: (pr.d | 0) % 4, moving: !!pr.m, look: pr.look, name: String(pr.name || 'Partner').slice(0, 20), uid: pr.uid, hold: pr.hold || null, hugT: +pr.hug || 0, pushT: +pr.pu || 0, fish: pr.fi || null, kissT: +pr.ks || 0, emote: pr.em || null, tool: pr.tool, swing: +pr.sw || 0, sb: pr.sb || null, fr: pr.fr && typeof pr.fr === 'object' ? { s: String(pr.fr.s), x: +pr.fr.x || 0, y: +pr.fr.y || 0 } : null, fc: !!pr.fc, ld: pr.ld && typeof pr.ld === 'object' && FARMD.a[pr.ld.id] ? { id: String(pr.ld.id), x: +pr.ld.x || 0, y: +pr.ld.y || 0, f: !!pr.ld.f, m: !!pr.ld.m } : null });
     updatePartnerUI();
   }, e => console.warn('room peers', e));
 }
 function sendPresence() {
   if (!ROOM) return; const t = now(); if (t - presT < 90) return;
-  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null, fr: FERRY.ride && !ARRIVE ? { s: FERRY.ride.stage, x: Math.round(FERRY.ride.sx), y: Math.round(FERRY.ride.sy) } : null, fc: ferryHere() && (FERRY.onDeck || Date.now() < FERRY.calledUntil) ? 1 : 0 };
+  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null, fr: FERRY.ride && !ARRIVE ? { s: FERRY.ride.stage, x: Math.round(FERRY.ride.sx), y: Math.round(FERRY.ride.sy) } : null, fc: ferryHere() && (FERRY.onDeck || Date.now() < FERRY.calledUntil) ? 1 : 0, ld: LEAD ? { id: LEAD.id, x: Math.round(LEAD.x), y: Math.round(LEAD.y), f: LEAD.flip ? 1 : 0, m: LEAD.moving ? 1 : 0 } : null };
   const s = JSON.stringify(pr); if (s === lastPres) return; lastPres = s; presT = t;
   ROOM.presence(pr).catch(() => { });
 }
@@ -1791,7 +1791,7 @@ const vHearts = (v, uid) => Math.min(5, Math.floor(vPts(v, uid) / 100));
 const vTalkedToday = v => ((VREC[v.id] || {}).day || {})[ME.uid] === dayKey();
 function vZone(v) {
   if (v.zone) return v.zone; const z = [], [ax, ay] = v.anchor;
-  for (let y = ay - v.r; y <= ay + v.r; y++) for (let x = ax - v.r; x <= ax + v.r; x++) if (Math.hypot(x - ax, y - ay) <= v.r + .5 && tileCls(x, y) !== 4 && walkable(x, y)) z.push([x, y]);
+  for (let y = ay - v.r; y <= ay + v.r; y++) for (let x = ax - v.r; x <= ax + v.r; x++) if (Math.hypot(x - ax, y - ay) <= v.r + .5 && tileCls(x, y) !== 4 && walkable(x, y) && !gateAt(x, y)) z.push([x, y]);
   return v.zone = z.length ? z : [v.anchor];
 }
 const vSpot = (v, seg) => { const z0 = vZone(v), z1 = z0.filter(([x, y]) => walkable(x, y)), z = z1.length ? z1 : z0; return z[Math.floor(h2(seg, v.seed, 77) * z.length)]; };
@@ -3934,23 +3934,20 @@ function decorWest() {
 // ---- animals out in the pasture
 const ASEG = 16000;
 const aSeed = id => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 100000; };
-function aSpot(seed, seg, home) { const L = fbSpots(home); if (!L.length) { const [dx, dy] = FARMB[home].doorAt(); return [dx * T, (dy + 1) * T]; } const [x, y] = L[Math.floor(h2(seg, seed, 1) * L.length) % L.length]; return [(x + .2 + h2(seg, seed, 2) * .6) * T, (y + .6 + h2(seg, seed, 3) * .3) * T]; }
-function aPos(id, a, t) {
-  const kd = AKIND[a.k]; if (!kd || fbState(kd.home) !== 'done') return null;
-  const d = gameNow(), h = d.getHours() + d.getMinutes() / 60; if (h < 7 || h >= 19) return null;
-  const b = FARMB[kd.home], dd = b.doorAt(), door = [dd[0] * T, (dd[1] + .3) * T], s = aSeed(id), seg = Math.floor(t / ASEG), f = (t - seg * ASEG) / ASEG;
-  let p0 = aSpot(s, seg - 1, kd.home), p1 = aSpot(s, seg, kd.home);
-  if (h < 7.3) { p0 = door; p1 = aSpot(s, seg, kd.home); } else if (h >= 18.6) { p0 = aSpot(s, seg - 1, kd.home); p1 = door; }
-  const m = Math.min(1, f / .45), e = m * m * (3 - 2 * m); // walk the first part of each leg, then graze
-  const pl = aPoly(id, seg, p0, p1), q = polyAt(pl, e), q2 = polyAt(pl, Math.min(1, e + .02));
-  return { x: q[0], y: q[1], moving: m < 1, flip: m < 1 ? q2[0] > q[0] + .01 || (Math.abs(q2[0] - q[0]) <= .01 && p1[0] > p0[0]) : p1[0] > p0[0] };
+function aSpot(seed, seg, home) { // every open tile draws a lot and the lowest wins, so opening a gate or mowing a tile leaves most animals' plans alone
+  const L = fbSpots(home); if (!L.length) { const [dx, dy] = FARMB[home].doorAt(); return [dx * T, (dy + 1) * T]; }
+  let b = L[0], m = 2; for (const q of L) { const v = h2(q[0] + q[1] * 200, seed, seg); if (v < m) { m = v; b = q; } } return [(b[0] + .2 + h2(seg, seed, 2) * .6) * T, (b[1] + .6 + h2(seg, seed, 3) * .3) * T]; }
+function aPos(id, a, t) { // the legs themselves are worked out in "gates and wandering animals"
+  const kd = AKIND[a.k]; if (!kd || fbState(kd.home) !== 'done') return null; const led = leadPos(id, a); if (led) return led;
+  const d = gameNow(), h = d.getHours() + d.getMinutes() / 60; if ((h < 7 || h >= 19) && !aLoose(a)) { delete A_LEG[id]; return null; }
+  return AREA === 'island' ? legAt(aLeg(id, a, t, kd.home, h), t) : { x: 0, y: 0, moving: false, flip: false };
 }
 var A_PATH = {};
-function aPoly(id, seg, p0, p1) { // the leg from p0 to p1 round any fence (straight when the way is clear)
-  const c = A_PATH[id]; if (c && c.seg === seg && c.a === p0[0] + ',' + p0[1] && c.b === p1[0] + ',' + p1[1]) return c.pl;
-  let pl = [p0, p1]; if (!lineClear(p0[0], p0[1], p1[0], p1[1])) { const pth = bfs(Math.floor(p0[0] / T), Math.floor(p0[1] / T), [[Math.floor(p1[0] / T), Math.floor(p1[1] / T)]]); if (pth && pth.length > 2) pl = [p0, ...pth.slice(1, -1).map(([x, y]) => [(x + .5) * T, (y + .6) * T]), p1]; }
-  const L = [0]; for (let i = 1; i < pl.length; i++) L.push(L[i - 1] + Math.hypot(pl[i][0] - pl[i - 1][0], pl[i][1] - pl[i - 1][1]));
-  A_PATH[id] = { seg, a: p0[0] + ',' + p0[1], b: p1[0] + ',' + p1[1], pl: { pts: pl, L } }; return A_PATH[id].pl;
+function aPoly(id, seg, p0, p1) { // a pet's leg from p0 to p1 round any fence (straight when the way is clear; stays put when there is no way)
+  const at = [p0, p1], z = PET_END[id]; if (z && z.seg === seg - 1) p0 = z.p;
+  const c = A_PATH[id]; if (c && c.seg === seg && c.a === at[0] + '' && c.b === at[1] + '') return c.pl;
+  let pl = [p0, p1]; if (!lineClear(p0[0], p0[1], p1[0], p1[1])) { const pth = bfs(Math.floor(p0[0] / T), Math.floor(p0[1] / T), [[Math.floor(p1[0] / T), Math.floor(p1[1] / T)]]); if (!pth) pl = [p0]; else if (pth.length > 2) pl = [p0, ...pth.slice(1, -1).map(([x, y]) => [(x + .5) * T, (y + .6) * T]), p1]; }
+  PET_END[id] = { seg, p: pl[pl.length - 1] }; A_PATH[id] = { seg, a: at[0] + '', b: at[1] + '', pl: mkPoly(pl) }; return A_PATH[id].pl;
 }
 function polyAt(pl, e) { const { pts, L } = pl, tot = L[L.length - 1], d = e * tot; if (!tot) return pts[pts.length - 1]; for (let i = 1; i < pts.length; i++) if (d <= L[i] || i === pts.length - 1) { const u = L[i] > L[i - 1] ? (d - L[i - 1]) / (L[i] - L[i - 1]) : 1; return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * u, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * u]; } return pts[pts.length - 1]; }
 const ANIM_AT = {};
@@ -3963,21 +3960,24 @@ function drawAnimals(dl, T0) {
     if (p.x < camX - 30 || p.x > camX + VW + 30 || p.y < camY - 30 || p.y > camY + VH + 30) continue;
     const baby = baby0 && !(kd.kid && IMG[kd.kid]), sc = baby ? .65 : 1, w = Math.round(im.width * sc), hh = Math.round(im.height * sc);
     const bob = p.moving && Math.floor(T0 / 140) % 2 ? -1 : 0, peck = !p.moving && !kd.graze && h2(Math.floor(T0 / 900), aSeed(id), 9) < .25 ? 1 : 0;
-    const x = Math.round(p.x), y = Math.round(p.y);
-    dl.push({ y, gf: [x, y, w, 4], f: () => {
-      ctx.fillStyle = 'rgba(46,12,30,.28)'; ctx.fillRect(x - Math.round(w * .35), y - 1, Math.round(w * .7), 2);
+    const x = Math.round(p.x) + (p.carry ? [0, -5, 5, 0][p.dir | 0] : 0), y = Math.round(p.y) + (p.carry ? (p.dir === 3 ? 1 : 4) : 0);
+    if (p.lead && !p.carry) { const hx = Math.round(p.px) + (x < p.px ? -4 : 4), hy = Math.round(p.py) - 3, nx = x + (p.flip ? 1 : -1) * Math.round(w * .32), ny = y - Math.round(hh * .55); dl.push({ y: (y < p.py - 4 ? y : Math.max(y, p.py + 6)) + .4, f: () => drawRope(hx, hy, nx, ny) }); }
+    if (!p.lead && aLoose(a) && Math.floor(T0 / 1000 + aSeed(id)) % 5 < 2) dl.push({ y: 1e8, f: () => drawLost(x, y - hh - 4 - (Math.floor(T0 / 250) % 2)) });
+    dl.push({ y: p.carry ? p.y + (p.dir === 3 ? 5.4 : 6.6) : y, gf: p.carry ? null : [x, y, w, 4], f: () => {
+      if (!p.carry) { ctx.fillStyle = 'rgba(46,12,30,.28)'; ctx.fillRect(x - Math.round(w * .35), y - 1, Math.round(w * .7), 2); }
       ctx.save(); ctx.translate(x, y + 1 + bob + peck); if (p.flip) ctx.scale(-1, 1); ctx.drawImage(im, -Math.round(w / 2), -hh, w, hh); ctx.restore();
       if (aHappy(a, T0) && Math.floor(T0 / 1800 + aSeed(id)) % 9 === 0) { ctx.fillStyle = '#e0506a'; const hx = x - 2, hy = y - hh - 5; ctx.fillRect(hx, hy, 2, 1); ctx.fillRect(hx + 3, hy, 2, 1); ctx.fillRect(hx, hy + 1, 5, 1); ctx.fillRect(hx + 1, hy + 2, 3, 1); ctx.fillRect(hx + 2, hy + 3, 1, 1); }
     } });
   }
 }
-function animalAt(wx, wy) { if (AREA !== 'island') return null; let best = null; for (const [id, p] of Object.entries(ANIM_AT)) { if (!p || !FARMD.a[id]) continue; if (Math.abs(wx - p.x) < 11 && wy > p.y - 18 && wy < p.y + 5 && (!best || p.y > best.p.y)) best = { id, p }; } return best; }
+function animalAt(wx, wy) { if (AREA !== 'island') return null; let best = null; { const p = LEAD && ANIM_AT[LEAD.id]; if (p && Math.abs(wx - p.x) < 13 && wy > p.y - 20 && wy < p.y + 6) return { id: LEAD.id, p }; } for (const [id, p] of Object.entries(ANIM_AT)) { if (!p || !FARMD.a[id]) continue; if (Math.abs(wx - p.x) < 11 && wy > p.y - 18 && wy < p.y + 5 && (!best || p.y > best.p.y)) best = { id, p }; } return best; }
 function petAnimal(hit) {
   const a = FARMD.a[hit.id]; if (!a) return; if (Math.hypot(P.x - hit.p.x, P.y - hit.p.y) > 40) { if (settings.controls !== 'joy') { P.tasks = []; P.path = null; queueTask({ type: 'walk', tx: Math.floor(hit.p.x / T), ty: Math.floor(hit.p.y / T) + 1 }); } return hint('Walk closer to ' + a.name); }
+  if (AREA === 'island') { if (LEAD) return LEAD.id === hit.id ? leadDrop() : toast(`Let ${FARMD.a[LEAD.id].name} go first`); if (aHappy(a) || aLoose(a)) return leadStart(hit.id); }
   P.dir = dirOf(hit.p.x - P.x, hit.p.y - P.y); sfx('chime', .4); farmSay(hit.id);
   for (let i = 0; i < 6; i++) particles.push({ x: hit.p.x + (Math.random() - .5) * 8, y: hit.p.y - 14, vx: (Math.random() - .5) * 16, vy: -14 - Math.random() * 10, t: now(), c: '#e0506a' });
   if (aHappy(a)) return toast(a.name + ' leans into your hand');
-  farmWrite(d => { if (d.a[hit.id]) d.a[hit.id].pet = now(); }); jobEv('pet'); toast(a.name + ' loves that. Happy animals give a little extra');
+  farmWrite(d => { if (d.a[hit.id]) d.a[hit.id].pet = now(); }); jobEv('pet'); toast(a.name + ' loves that.' + (AREA === 'island' ? ` Tap again to ${AKIND[a.k].home === 'coop' ? 'pick ' + a.name + ' up' : 'bring ' + a.name + ' along'}` : ' Happy animals give a little extra'));
 }
 // ---- the building panel: build, collect, add, babies, rehome
 function openFarmB(id) {
@@ -3994,7 +3994,7 @@ function openFarmB(id) {
     const hay = (FARMD.hay || {})[id] || 0, D = dayN(t), hungry = mine.filter(([, a]) => aAdult(a, t) && a.fed != null && a.fed < D).length, gz = grazeLeft(id);
     $('#mBody').innerHTML = `<p class="small">${mine.length} of ${b.cap} places taken. Every grown animal that has eaten makes one thing a day and keeps up to ${KEEP} for you. Pet them each day (tap them in the pasture) and they give a little extra.</p>
       ${ready ? `<button class="btn" id="fbCollect">Collect ${ready} thing${ready > 1 ? 's' : ''}</button>` : `<p class="empty">${mine.length ? 'Nothing to collect yet.' : 'No animals yet.'}</p>`}
-      <ul class="jobs">${mine.map(([aid, a]) => { const k = AKIND[a.k], r = aReady(a, t); return `<li><span>${aHappy(a, t) ? '&#9829;' : '&middot;'}</span><div><b>${esc(a.name)}</b> <span class="small">${aAdult(a, t) ? k.name.toLowerCase() + (a.fed != null && a.fed < dayN(t) ? ', hungry' : '') : k.baby.toLowerCase() + ', grown in ' + fmtLeft(a.born + GROW_DAYS * DAY - t)}${r ? ', ' + r + ' ' + (r === 1 && k.item === 'eggs' ? 'egg' : ITEMS[k.item][1].toLowerCase()) + ' waiting' : ''}</span></div><button class="btn ghost" data-rehome="${esc(aid)}" style="min-height:30px">Rehome</button></li>`; }).join('')}</ul>
+      <ul class="jobs">${mine.map(([aid, a]) => { const k = AKIND[a.k], r = aReady(a, t); return `<li><span>${aHappy(a, t) ? '&#9829;' : '&middot;'}</span><div><b>${esc(a.name)}</b> <span class="small">${aAdult(a, t) ? k.name.toLowerCase() + (a.fed != null && a.fed < dayN(t) ? ', hungry' : '') : k.baby.toLowerCase() + ', grown in ' + fmtLeft(a.born + GROW_DAYS * DAY - t)}${r ? ', ' + r + ' ' + (r === 1 && k.item === 'eggs' ? 'egg' : ITEMS[k.item][1].toLowerCase()) + ' waiting' : ''}${aLoose(a) ? ', shut out: bring home' : ''}</span></div><button class="btn ghost" data-rehome="${esc(aid)}" style="min-height:30px">Rehome</button></li>`; }).join('')}</ul>
       <h3>Food</h3><p class="small">Each animal eats once a day: first the long grass near the ${b.name.toLowerCase()} (${gz ? gz + ' patch' + (gz > 1 ? 'es' : '') + ' left' : 'none left, it grows back in a day'}), then hay from the trough. With no food they make nothing that day, but they're fine.</p>
       <ul class="jobs"><li><span>&middot;</span><div><img class="px" alt="" src="${src('prop/hay-trough')}" style="width:30px;vertical-align:middle"> <b>${hay} hay</b> in the trough${hungry ? `, <b>${hungry} hungry</b> today` : ''}</div><button class="btn" id="fbHay"${POCKET.hay ? '' : ' disabled'}>${POCKET.hay ? 'Put in ' + POCKET.hay : 'No hay on you'}</button></li></ul>
       <p><button class="btn ghost" id="fbOrder"${s.purse < HAY_BUY.cost ? ' disabled' : ''}>Ask Ned for ${HAY_BUY.n} hay (${HAY_BUY.cost} coins)</button> <span class="small">Or cut long grass with the scythe, or grow a hay field.</span></p>
@@ -4077,10 +4077,10 @@ function syncFarmB() { // put each building (plot, frame or finished) where the 
 function fbSpots(id) { // grazing tiles: open ground within 7 tiles of the door that you can walk to from it (fences keep animals in)
   if (FB_SPOT[id]) return FB_SPOT[id]; if (AREA !== 'island') return [];
   const b = FARMB[id], doors = fbDoorTiles(b, b.tx, b.ty), [dx, dy] = b.doorAt(), seen = new Set(doors.map(([x, y]) => x + ',' + y)), q = [...doors], out = [];
-  const ok = (x, y) => { const c = tileCls(x, y); return c !== 0 && c !== 4 && c !== 6 && !SOLID.has(x + ',' + y) && !FENCE_AT.has(x + ',' + y) && !tilledHere(x, y); };
-  while (q.length && out.length < 90) { const [x, y] = q.shift();
+  const ok = aOk;
+  while (q.length && out.length < 150) { const [x, y, g0] = q.shift(), g = FENCE_AT.has(x + ',' + y) ? [x, y] : g0; // g: the open gate they came out by; they may stroll five tiles past it
     for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + ax, ny = y + ay, k = nx + ',' + ny; if (seen.has(k)) continue; seen.add(k);
-      if (Math.abs(nx - dx) > 7 || Math.abs(ny - dy) > 6 || ny < b.ty - 1 || !ok(nx, ny)) continue; q.push([nx, ny]); if ((ny > b.ty + 1 || nx < b.tx - 1 || nx > b.tx + b.w) && !FENCE_AT.has((nx - 1) + ',' + ny) && !FENCE_AT.has((nx + 1) + ',' + ny)) out.push([nx, ny]); } }
+      if (!(Math.abs(nx - dx) <= 7 && Math.abs(ny - dy) <= 6 && ny >= b.ty - 1) && !(g && Math.abs(nx - g[0]) <= 5 && Math.abs(ny - g[1]) <= 5) || !ok(nx, ny)) continue; q.push([nx, ny, g]); if ((g || out.length < 90) && !FENCE_AT.has(k) && (ny > b.ty + 1 || nx < b.tx - 1 || nx > b.tx + b.w) && !FENCE_AT.has((nx - 1) + ',' + ny) && !FENCE_AT.has((nx + 1) + ',' + ny)) out.push([nx, ny]); } }
   return (FB_SPOT[id] = out);
 }
 function fbTileBad(x, y, self) {
@@ -4964,7 +4964,7 @@ function signTap(wx, wy) { // start of onTap / joyTap: true = handled
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && SIGN_PLACE) { SIGN_PLACE = false; hint('Sign kept in your pocket'); } });
 function onTap(cx, cy) {
-  const [wx, wy] = screenToWorld(cx, cy); if (signTap(wx, wy)) return; if (homeTap(wx, wy)) return; if (ferryTap(wx, wy)) return; const vv = villagerAt(wx, wy); if (vv) return approachVillager(vv); const an = animalAt(wx, wy); if (an) return petAnimal(an); const o = pickAt(wx, wy); { const hz = !o && houseAt(wx, wy); if (hz) return tapHouse(hz); }
+  const [wx, wy] = screenToWorld(cx, cy); if (signTap(wx, wy)) return; if (homeTap(wx, wy)) return; if (ferryTap(wx, wy)) return; const vv = villagerAt(wx, wy); if (vv) return approachVillager(vv); const an = animalAt(wx, wy); if (an) return petAnimal(an); { const gt = gateTap(wx, wy); if (gt) { marker = { x: gt.tx, y: gt.ty, t: now() }; const tg = { type: 'tile', tx: gt.tx, ty: gt.ty, gate: true }; P.tasks = []; P.path = null; return gateNear(gt) ? gateDo(gt.tx, gt.ty) : queueTask(tg); } } const o = pickAt(wx, wy); { const hz = !o && houseAt(wx, wy); if (hz) return tapHouse(hz); }
   const tx = Math.floor(wx / T), ty = Math.floor(wy / T);
   let tg;
   if (P.tool === 'fence' && AREA === 'island' && (FENCE_AT.has(tx + ',' + ty) || !o)) { const [px, py] = ptile(); if (px === tx && py === ty) return toast('Step aside first'); tg = { type: 'tile', tx, ty, fence: true }; }
@@ -4990,6 +4990,7 @@ function joyTap(cx, cy) {
   const [wx, wy] = screenToWorld(cx, cy), o = pickAt(wx, wy), tx = Math.floor(wx / T), ty = Math.floor(wy / T);
   const vv = villagerAt(wx, wy); if (vv) { if (vNear(vv, 34)) return talkTo(vv); return hint('Walk closer to ' + vv.name + ' to chat'); }
   { const an = animalAt(wx, wy); if (an) return petAnimal(an); }
+  { const gt = gateTap(wx, wy); if (gt) return gateNear(gt) ? gateDo(gt.tx, gt.ty) : hint('Walk closer to the gate'); }
   { const hz = !o && houseAt(wx, wy); if (hz) return tapHouse(hz); }
   if (o && o.k && o.kind === 'info' && voiceOf(o.k)) return Math.hypot(o.x - P.x, o.y - P.y) < 40 ? greetCritter(o) : (calm(o), hint('Walk closer to say hello'));
   let tg = null;
@@ -5057,7 +5058,7 @@ cvMain.addEventListener('pointerdown', e => { audioOn();
   setTimeout(() => { if (down && down.id === e.pointerId && settings.controls === 'tap') holdWalk = { x: down.x, y: down.y }; }, 280);
 });
 cvMain.addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse') { HOVER = { x: e.clientX, y: e.clientY }; if (STARTED && !PLACE) { const [wx, wy] = screenToWorld(e.clientX, e.clientY); cvMain.style.cursor = (villagerAt(wx, wy) || animalAt(wx, wy) || pickAt(wx, wy) || houseAt(wx, wy)) ? 'pointer' : 'default'; } }
+  if (e.pointerType === 'mouse') { HOVER = { x: e.clientX, y: e.clientY }; if (STARTED && !PLACE) { const [wx, wy] = screenToWorld(e.clientX, e.clientY); cvMain.style.cursor = (villagerAt(wx, wy) || animalAt(wx, wy) || gateTap(wx, wy) || pickAt(wx, wy) || houseAt(wx, wy)) ? 'pointer' : 'default'; } }
   if (PLACE) { if (PLACE.drag === e.pointerId) placeAt(e.clientX, e.clientY); return; }
   const pt = PTRS.get(e.pointerId); if (pt) { pt.x = e.clientX; pt.y = e.clientY; }
   if (pinch && PTRS.size >= 2) { const [a, b] = [...PTRS.values()], ma = Math.hypot(a.x - a.sx, a.y - a.sy), mb = Math.hypot(b.x - b.sx, b.y - b.sy);
@@ -7457,7 +7458,7 @@ function critNudge(b, hx, hy, L, vol, px = P.x, py = P.y) { // hx,hy: which way 
   const n = nudgeOf(b.id); if (Math.hypot(n.tx - n.x, n.ty - n.y) > 1.5) return; const side = (hx * (b.y - py) - hy * (b.x - px)) >= 0 ? 1 : -1, far = Math.abs(hx) > Math.abs(hy) ? b.ry + 9 : b.rx + 8, ahead = Math.abs(hx) > Math.abs(hy) ? b.rx + 9 : b.ry + 12;
   const s = [-hy, hx]; for (const [c, f, a] of [[side, far, 3], [-side, far, 3], [side, far, ahead * .7], [-side, far, ahead * .7], [0, 0, ahead], [side, far, -2]]) {
     const vx = s[0] * c * f + hx * a, vy = s[1] * c * f + hy * a, ok = u => { const x = b.x + vx * u, y = b.y + vy * u; return walkablePx(x, y) && !doorZone(x, y) && !L.some(q => q !== b && Math.abs(q.x - x) < (q.rx + b.rx) * .75 && Math.abs(q.y - y) < (q.ry + b.ry) * .75); };
-    if (!ok(.5) || !ok(1)) continue; n.tx = n.x + vx; n.ty = n.y + vy; n.t = now(); n.push = 0; n.hop = now(); animalSay(b.say, vol, b.x); return true; }
+    if (![.2, .4, .6, .8, 1].every(ok)) continue; n.tx = n.x + vx; n.ty = n.y + vy; n.t = now(); n.push = 0; n.hop = now(); animalSay(b.say, vol, b.x); return true; }
   n.ghost = 1; n.push = 0; animalSay(b.say, vol, b.x); return false; // nowhere to go: squeeze past, so nobody is ever stuck
 }
 function critStep(ox, oy, dt) {
@@ -7474,7 +7475,7 @@ function critStep(ox, oy, dt) {
     if (n.push > (P.path && P.path.length ? .1 : .22)) critNudge(b, hx, hy, L, .8); }
 }
 { const _u = update; update = function (dt) { const x = P.x, y = P.y, a = AREA; _u(dt); if (a !== AREA || travelling || FERRY.ride || Math.hypot(P.x - x, P.y - y) > 12) return; try { critStep(x, y, dt); } catch (e) { if (!critStep.bad) { critStep.bad = 1; console.warn('animals', e); } } }; }
-const nudgeOn = (p, n) => { if (p && (n.x || n.y)) { const x = p.x + n.x, y = p.y + n.y; if (walkable(Math.floor(x / T), Math.floor(y / T))) { p.x = x; p.y = y; } } return p; };
+const nudgeOn = (p, n) => { if (p && !p.lead && AREA === 'island' && (n.x || n.y)) for (const k of [1, .75, .5, .25]) { const x = p.x + n.x * k, y = p.y + n.y * k; if (lineClear(p.x, p.y, x, y) && lineOk([p.x, p.y], [x, y])) { p.x = x; p.y = y; break; } } return p; }; // only as far as the way is clear, so a shift never carries anyone over a fence
 { const _a = aPos; aPos = function (id, a, t) { return nudgeOn(_a(id, a, t), nudgeOf(id, 'island')); }; }
 { const _p = petPos; petPos = function (k, t) { return nudgeOn(_p(k, t), nudgeOf('pet-' + k, 'island')); }; }
 { const _c = critterPose; critterPose = function (o, k, t) { const r = _c(o, k, t), n = NUDGE[AREA + ':' + o.id]; if (n) { const e = t - n.hop; if (e >= 0 && e < 420) return { ...r, dy: -Math.round(Math.abs(Math.sin(e / 210 * Math.PI)) * 3) }; } return r; }; }
@@ -8162,5 +8163,180 @@ let WLOCK = null, wlTouch = now(), wlBusy = false;
 async function wakeTick() { if (!('wakeLock' in navigator) || wlBusy) return; const want = STARTED && document.visibilityState === 'visible' && now() - wlTouch < 10 * 60000; if (want && !WLOCK) { wlBusy = true; try { WLOCK = await navigator.wakeLock.request('screen'); WLOCK.addEventListener('release', () => { WLOCK = null; }); } catch (e) { WLOCK = null; } wlBusy = false; } else if (!want && WLOCK) { const w = WLOCK; WLOCK = null; try { await w.release(); } catch (e) { } } }
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { wlTouch = now(); if (!WLOCK) wakeTick(); }, { capture: true, passive: true }); document.addEventListener('visibilitychange', wakeTick); setInterval(wakeTick, 20000);
 // ==== end of the small touches ====
+
+// ==== gates and wandering animals (Dec 24) ====
+// Gates open and shut (tap one, or face it and press the action key). Shared doc state/gates { g: { 'area:x_y': 1 open | 0 shut } }.
+// A shut gate blocks everyone. Animals keep behind fences and shut gates; leave a gate open and they may wander out, and if it is shut
+// behind them they stay out until you lead them home: farm doc a.<id>.out = { x, y, s } (where they were, and in which ASEG).
+var GATES = tdoc('gates', () => ({ g: {} }), () => gateApply()), GATE_PASS = 0, GSTATE = {}, AUTOG = [], LEAD = null, HELD = null, A_LEG = {}, PET_END = {};
+const WGATE = /^prop\/(fence-gate|gate-wood)$/, GATE_MS = 300;
+function gateOpen(key, k) { const v = GATES && GATES.d.g[key]; return v == null ? k === 'prop/gate-wood' : !!v; } // village garden gates stand open until someone shuts them
+const gateKey = (tx, ty, a = AREA) => a + ':' + tx + '_' + ty;
+function gateAt(tx, ty) { // the gate on this tile: { tx, ty, key, open }
+  let k = null; if (AREA === 'island') { const o = FENCE_AT.get(tx + ',' + ty); if (o && o.gate) k = 'fence'; } if (!k) { firmAt(-1, -1); const o = SOLID.firm && SOLID.firm.get(tx + ',' + ty); if (o && WGATE.test(o.k)) k = o.k; }
+  if (!k) return null; const key = gateKey(tx, ty); return { tx, ty, key, open: gateOpen(key, k) };
+}
+function gateTap(wx, wy) { if (isRoom() || P.tool === 'fence') return null; const x = Math.floor(wx / T); return gateAt(x, Math.floor(wy / T)) || (wy % T > 8 ? gateAt(x, Math.floor(wy / T) + 1) : null); }
+function gateApply() {
+  const g = GATES ? GATES.d.g : {}, t = now(), A = islandSet(); let any = false;
+  for (const key in g) { const was = GSTATE[key], open = !!g[key]; if (was && was.open === open) continue; any = true; GSTATE[key] = { open, t: was || STARTED ? t : 0 };
+    const [a, p] = key.split(':'), [x, y] = p.split('_').map(Number); if (STARTED && a === AREA && Math.hypot((x + .5) * T - P.x, (y + .5) * T - P.y) < 220) sfx('gate', .8); }
+  if (A && A.SOLID) for (const o of FENCE_AT.values()) if (o.gate) { const open = gateOpen(gateKey(o.tx, o.ty, 'island')), k = o.tx + ',' + o.ty; o.solid = open ? [] : [[o.tx, o.ty]]; if (!open) A.SOLID.set(k, o); else if (A.SOLID.get(k) === o) A.SOLID.delete(k); }
+  if (!any) return; for (const k in FB_SPOT) delete FB_SPOT[k];
+  if (AREA === 'island') for (const k in PETP) { const p = PETP[k], c = A_PATH['pet-' + k]; if (p && !p.over && c && c.pl.pts.length > 1 && !c.pl.pts.every((q, i) => !i || lineClear(...c.pl.pts[i - 1], ...q))) { c.pl = mkPoly([[p.x, p.y]]); PET_END['pet-' + k] = { seg: c.seg, p: [p.x, p.y] }; } }
+}
+function gateBlock(g) { // who is standing in the gateway?
+  const on = (x, y) => Math.floor(x / T) === g.tx && Math.floor((y - 1) / T) === g.ty || Math.floor(x / T) === g.tx && Math.floor((y + 3) / T) === g.ty;
+  if (on(P.x, P.y)) return 'You are'; if (partHere() && on(PART.x, PART.y)) return partnerName() + ' is'; const v = VILLAGERS.find(v => v.here && on(v.x, v.y)); if (v) return v.name + ' is';
+  if (AREA === 'island') { for (const id in ANIM_AT) { const p = ANIM_AT[id]; if (p && !p.carry && FARMD.a[id] && Math.abs(p.x - (g.tx + .5) * T) < 13 && Math.abs(p.y - (g.ty + .7) * T) < 10) return FARMD.a[id].name + ' is'; } for (const k in PETP) { const p = PETP[k]; if (p && !p.over && on(p.x, p.y)) return (PETS[k]?.name || 'Someone') + ' is'; } }
+  return null;
+}
+function gateSet(g, open, quiet) {
+  if (!open) { const who = gateBlock(g); if (who) { if (!quiet) toast(who + ' standing in the gateway'); return false; } }
+  penChange(() => GATES.write(d => { d.g = d.g || {}; d.g[g.key] = open ? 1 : 0; })); return true;
+}
+const gateNear = g => Math.hypot((g.tx + .5) * T - P.x, (g.ty + .6) * T - P.y) < 42;
+function gateDo(tx, ty) { const g = gateAt(tx, ty); if (!g) return; P.dir = dirOf((tx + .5) * T - P.x, (ty + .5) * T - P.y); P.busy = now() + 200; AUTOG = AUTOG.filter(q => q.key !== g.key); gateSet(g, !g.open); }
+{ const _d = doTask; doTask = function (tg) { return tg.gate ? gateDo(tg.tx, tg.ty) : _d(tg); }; }
+// tap-to-walk may go through a shut gate if there is no other way: it opens for you and shuts again behind you
+function gbfs(sx, sy, goals) { const p = bfs(sx, sy, goals); if (p) return p; GATE_PASS = 1; try { return bfs(sx, sy, goals); } finally { GATE_PASS = 0; } }
+{ const _u = update; update = function (dt) {
+  if (P.path && P.path.length && now() > P.busy && !isRoom()) { const [x, y] = P.path[0], g = Number.isInteger(x) && Number.isInteger(y) ? gateAt(x, y) : null; if (g && !g.open) { P.dir = dirOf((x + .5) * T - P.x, (y + .5) * T - P.y); gateSet(g, true); AUTOG.push({ ...g, a: AREA }); P.busy = now() + GATE_MS; } }
+  const x0 = P.x, y0 = P.y; _u(dt); leadStep(dt, x0, y0);
+  if (AUTOG.length) AUTOG = AUTOG.filter(g => { if (g.a !== AREA) return false; const cx = (g.tx + .5) * T, cy = (g.ty + .5) * T, on = P.path && P.path.some(q => q[0] === g.tx && q[1] === g.ty); if (on || Math.hypot(P.x - cx, P.y - cy) < 19 || (LEAD && Math.hypot(LEAD.x - cx, LEAD.y - cy) < 19)) return true; const q = gateAt(g.tx, g.ty); return !(!q || !q.open || gateSet(q, false, true)); });
+}; }
+// villagers use gates too: they open one that is in the way, go through, and shut it after them
+var VGATES = [];
+{ const _v = updateVillagers; updateVillagers = function (dt) {
+  GATE_PASS = 1; try { _v(dt); } finally { GATE_PASS = 0; } if (isRoom()) return;
+  for (const v of VILLAGERS) if (v.here && v.moving) for (const d of [0, 11]) { const g = gateAt(Math.floor((v.x + [0, -d, d, 0][v.dir]) / T), Math.floor((v.y + [d, 0, 0, -d][v.dir]) / T)); if (g && !g.open && gateSet(g, true, true)) VGATES.push({ ...g, a: AREA, v }); }
+  if (VGATES.length) VGATES = VGATES.filter(g => { if (g.a !== AREA) return false; if (g.v.here && Math.hypot(g.v.x - (g.tx + .5) * T, g.v.y - (g.ty + .5) * T) < 22) return true; const q = gateAt(g.tx, g.ty); return !(!q || !q.open || gateSet(q, false, true)); });
+}; }
+// ---- the swing: the leaf of the painted gate turns on its hinge post, five steps from shut to open
+const GATE_IMGS = {};
+const gateStep = key => { const s = GSTATE[key]; if (!s || !s.t) return null; const e = Math.min(1, (now() - s.t) / GATE_MS), k = e * e * (3 - 2 * e); return Math.round((s.open ? k : 1 - k) * 4); };
+function gateLeaf(im) { const h = im.height, c = mk(10, h), x = c.getContext('2d'); x.drawImage(im, 4, 0, 10, h - 1, 0, 0, 10, h - 1); return c; }
+function gateFront(k, n) { // a gate across your way: it swings back, away from you. Same width and foot as the painting, 9 px taller
+  const id = k + n; if (GATE_IMGS[id]) return GATE_IMGS[id]; const im = IMG[k]; if (!im) return null; if (!n) return GATE_IMGS[id] = im;
+  const h = im.height, c = mk(im.width, h + 9), x = c.getContext('2d'), lf = gateLeaf(im), a = n / 4 * 1.42, cs = Math.cos(a), sn = Math.sin(a), at = d => [4 + Math.round(d * cs), 9 - Math.round(d * sn * .9)];
+  const edge = at(9.6); x.fillStyle = '#4a1c14'; x.fillRect(edge[0] + 1, edge[1] + 2, 1, h - 4);
+  for (let d = 9; d >= 0; d -= .5) { const [px, py] = at(d); x.drawImage(lf, Math.floor(d), 0, 1, h, px, py, 1, h); }
+  if (n > 2) { x.fillStyle = 'rgba(46,12,20,.28)'; for (let d = 0; d < 10; d++) { const [px, py] = at(d); x.fillRect(px, py + 3, 1, h - 6); } } // the side of the leaf is in shade
+  x.drawImage(im, 0, 0, 4, h, 0, 9, 4, h); x.drawImage(im, 14, 0, im.width - 14, h, 14, 9, im.width - 14, h); x.fillStyle = '#4a1c14'; x.fillRect(13, 11, 1, h - 4);
+  return GATE_IMGS[id] = c;
+}
+function gateSide(n) { // a gate in a fence running up and down: hinged on the post above, it swings out to the right
+  const id = 'side' + n; if (GATE_IMGS[id]) return GATE_IMGS[id]; const im = IMG['prop/fence-gate']; if (!im) return null;
+  const c = mk(34, 32), x = c.getContext('2d'), lf = gateLeaf(im), h = im.height, a = (1 - n / 4) * Math.PI / 2, cs = Math.cos(a), sn = Math.sin(a), len = 13;
+  x.fillStyle = 'rgba(42,20,12,.14)'; for (let d = 0; d < len; d++) x.fillRect(11 + Math.round(d * cs), 12 + Math.round(d * sn * 1.1), 2, 2);
+  for (let d = 0; d < len; d += .5) { const px = 10 + Math.round(d * cs), py = Math.round(d * sn * 1.1); x.drawImage(lf, Math.min(9, Math.floor(d * 10 / len)), 0, 1, h, px, py, 1, h); }
+  x.fillStyle = '#4a1c14'; x.fillRect(10 + Math.round(len * cs), Math.round(len * sn * 1.1) + 2, 1, h - 4); return GATE_IMGS[id] = c;
+}
+{ const _f = drawFence; drawFence = function (o, dl) {
+  if (!o.gate) return _f(o, dl); const key = gateKey(o.tx, o.ty, 'island'), s = gateStep(key), n = s == null ? (gateOpen(key) ? 4 : 0) : s; if (!n) return _f(o, dl);
+  const l = isFence(o.tx - 1, o.ty), r = isFence(o.tx + 1, o.ty), d = isFence(o.tx, o.ty + 1), side = !(l || r) && d, a = side ? gateSide(n) : gateFront('prop/fence-gate', n); if (!a) return _f(o, dl);
+  dl.push({ y: side ? o.ty * T + 2 : o.y - 5, f: () => side ? ctx.drawImage(a, o.tx * T - 2, o.ty * T - 10) : ctx.drawImage(a, o.tx * T - 1, o.ty * T - 6) }); }; }
+{ const _s = objState; objState = function (o, t) { const r = _s(o, t); if (!r.present || !WGATE.test(o.k)) return r; const key = gateKey(o.tx, o.ty), s = gateStep(key), n = s == null ? (gateOpen(key, o.k) ? 4 : 0) : s; if (!n) return r;
+  const k = o.k + '-swing' + n; if (!IMG[k]) { const c = gateFront(o.k, n); if (!c) return r; IMG[k] = c; } return { ...r, k }; }; }
+
+// ---- where animals can put their feet
+function aOk(x, y) { const c = tileCls(x, y); return c !== 0 && c !== 4 && c !== 6 && !isSolid(x, y) && !tilledHere(x, y); }
+function aReg() { // every tile of the island numbered by the piece of open ground it belongs to (fences and shut gates divide them)
+  if (FB_SPOT._reg) return FB_SPOT._reg; return withArea('island', () => { const w = MW, L = new Int16Array(MW * MH); let n = 0; const ok = new Uint8Array(MW * MH); for (let y = 0; y < MH; y++) for (let x = 0; x < w; x++) ok[y * w + x] = aOk(x, y) ? 1 : 0;
+    for (let i = 0; i < L.length; i++) { if (!ok[i] || L[i]) continue; n++; const q = [i]; L[i] = n; while (q.length) { const j = q.pop(), x = j % w; for (const k of [x ? j - 1 : -1, x < w - 1 ? j + 1 : -1, j - w, j + w]) if (k >= 0 && k < L.length && ok[k] && !L[k]) { L[k] = n; q.push(k); } } }
+    return FB_SPOT._reg = { L, w }; });
+}
+const aLab = (px, py) => { const r = aReg(); return r.L[Math.floor((py - 1) / T) * r.w + Math.floor(px / T)] || 0; };
+function aHomeLabs(home) { const r = aReg(); if (r[home]) return r[home]; const b = FARMB[home], S = new Set(); if (b.tx != null) for (const [x, y] of fbDoorTiles(b, b.tx, b.ty)) for (const [i, j] of [[0, 0], [0, 1], [-1, 0], [1, 0]]) { const v = r.L[(y + j) * r.w + x + i]; if (v) S.add(v); } return r[home] = S; }
+const aWayHome = a => !a.out || aHomeLabs(AKIND[a.k].home).has(aLab(a.out.x, a.out.y));
+const aLoose = a => !!(a && a.out && AKIND[a.k] && fbState(AKIND[a.k].home) === 'done' && !aWayHome(a));
+function aSnap(x, y, r = 4) { // the nearest spot an animal can stand (never in a gateway)
+  const X = Math.floor(x / T), Y = Math.floor((y - 1) / T), ok = (i, j) => aOk(i, j) && !FENCE_AT.has(i + ',' + j); if (ok(X, Y)) return [x, y]; let b = null, m = 1e9;
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (ok(X + i, Y + j)) { const p = [(X + i + .5) * T, (Y + j + .7) * T], l = Math.hypot(p[0] - x, p[1] - y); if (l < m) { m = l; b = p; } } return b; }
+function mkPoly(pts) { const L = [0]; for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, L }; }
+function aLine(x0, y0, x1, y1) { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3) || 1; for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, y = Math.floor((y0 + (y1 - y0) * i / n - 1) / T); if (!aOk(Math.floor((x - 3) / T), y) || !aOk(Math.floor((x + 3) / T), y)) return false; } return true; }
+function aRoute(p0, p1) { // round fences, through open gates; null when there is no way
+  if (aLine(...p0, ...p1)) return [p0, p1]; const tl = p => [Math.floor(p[0] / T), Math.floor((p[1] - 1) / T)], [sx, sy] = tl(p0), [ex, ey] = tl(p1), w = MW, id = (x, y) => y * w + x, prev = new Map([[id(sx, sy), -1]]), q = [[sx, sy]], end = id(ex, ey), ok = (x, y) => id(x, y) === end || aOk(x, y);
+  for (let h = 0; h < q.length; h++) { const [x, y] = q[h]; if (id(x, y) === end) { const out = []; let c = end; while (c !== -1) { out.unshift([(c % w + .5) * T, (Math.floor(c / w) + .65) * T]); c = prev.get(c); } return [p0, ...out.slice(1, -1), p1]; }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const nx = x + dx, ny = y + dy, k = id(nx, ny); if (prev.has(k) || !ok(nx, ny) || (dx && dy && (!aOk(x + dx, y) || !aOk(x, y + dy)))) continue; prev.set(k, id(x, y)); q.push([nx, ny]); } }
+  return null;
+}
+// ---- each animal walks one leg every ASEG, worked out the same on both phones; a leg starts where the last one ended
+const A_SPEED = 26, A_WALK = .92;
+function aRoam(seed, seg, out) { // a spot near where a shut-out animal was left
+  const lab = aLab(out.x, out.y), r = aReg(), X = Math.floor(out.x / T), Y = Math.floor((out.y - 1) / T); let b = null, m = 2; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const x = X + i, y = Y + j; if (x < 1 || y < 1 || x >= r.w - 1 || !lab || r.L[y * r.w + x] !== lab || [[0, 0], [-1, 0], [1, 0]].some(([p, q]) => FENCE_AT.has((x + p) + ',' + (y + q)))) continue; const v = h2(x + y * 200, seed, seg); if (v < m) { m = v; b = [(x + .5) * T, (y + .7) * T]; } }
+  return b || [out.x, out.y]; }
+function aLeg(id, a, t, home, h) {
+  const seg = Math.floor(t / ASEG), out = a.out, ok = out ? out.x + ',' + out.y + ',' + out.s : '', c = A_LEG[id], reg = aReg();
+  if (c && c.seg === seg && c.ok === ok) { if (c.reg !== reg) { c.reg = reg; const p = legAt(c, t); if (p.moving && !legOpen(c, t)) { c.pl = mkPoly([[p.x, p.y]]); c.end = [p.x, p.y]; } } return c; }
+  const s = aSeed(id), prev = c && c.seg === seg - 1 && c.ok === ok ? c.end : null, dd = FARMB[home].doorAt(), door = [dd[0] * T, (dd[1] + .3) * T], eve = h >= 18.6 || h < 7; let p0, p1;
+  const labs = aHomeLabs(home), done = pts => (A_LEG[id] = { seg, ok, reg, pl: mkPoly(pts), end: pts[pts.length - 1] });
+  if (out && seg <= out.s) return done([[out.x, out.y]]);
+  if (out && !aWayHome(a)) { p0 = prev || (seg - 1 <= out.s ? [out.x, out.y] : aRoam(s, seg - 1, out)); p1 = eve ? [out.x, out.y] : aRoam(s, seg, out); }
+  else { p1 = eve ? door : aSpot(s, seg, home);
+    if (out) { // walking home by itself, as far as it gets in each leg
+      const go = aSpot(s, out.s + 1, home), rt = aRoute([out.x, out.y], go), D = A_SPEED * ASEG / 1000 * A_WALK, k = seg - out.s - 1;
+      if (rt) { const pl = mkPoly(rt), len = pl.L[pl.L.length - 1]; if (k * D < len) { const cut = [polyAt(pl, k * D / len)]; pl.pts.forEach((q, i) => { if (pl.L[i] > k * D && pl.L[i] < (k + 1) * D) cut.push(q); }); cut.push(polyAt(pl, Math.min(1, (k + 1) * D / len))); return done(cut); } if ((k - 1) * D < len) p0 = go; } }
+    p0 = p0 || prev || (h >= 7 && h < 7.3 ? door : aSpot(s, seg - 1, home));
+    if (prev && !labs.has(aLab(...prev)) && Math.hypot(prev[0] - door[0], prev[1] - door[1]) > 20) return done([prev]); // cut off and nobody has said so yet: wait here
+  }
+  return done(aRoute(p0, p1) || [p0]);
+}
+function legAt(c, t) { const len = c.pl.L[c.pl.L.length - 1], w = Math.min(A_WALK, Math.max(.06, len / (A_SPEED * ASEG / 1000))), m = Math.min(1, (t - c.seg * ASEG) / ASEG / w), e = m * m * (3 - 2 * m), q = polyAt(c.pl, e), r = polyAt(c.pl, Math.min(1, e + .03)), pts = c.pl.pts, lx = pts.length > 1 ? pts[pts.length - 1][0] - pts[pts.length - 2][0] : (c.seg % 2 ? 1 : -1), mv = m < 1 && len > 3;
+  return { x: q[0], y: q[1], e, moving: mv, flip: mv && Math.abs(r[0] - q[0]) > .01 ? r[0] > q[0] : lx > 0 }; }
+function legOpen(c, t) { const { pts, L } = c.pl, d = legAt(c, t).e * L[L.length - 1]; let a = polyAt(c.pl, legAt(c, t).e); for (let i = 1; i < pts.length; i++) { if (L[i] <= d) continue; if (!lineOk(a, pts[i])) return false; a = pts[i]; } return true; }
+const lineOk = (a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4) || 1; for (let i = 1; i <= n; i++) { const x = Math.floor((a[0] + (b[0] - a[0]) * i / n) / T), y = Math.floor((a[1] + (b[1] - a[1]) * i / n - 1) / T); if (!aOk(x, y)) return false; } return true; };
+// a gate shuts, a fence goes up or comes down: anyone left on the wrong side stays where they are
+function penChange(fn) {
+  if (AREA !== 'island') return fn(); const t = now(), was = {}; for (const id in FARMD.a) { if (LEAD && LEAD.id === id) continue; const p = aPos(id, FARMD.a[id], t); if (p && !p.lead) was[id] = p; }
+  const r = fn(), w = {}, shut = [], s = Math.floor(t / ASEG);
+  for (const id in was) { const a = FARMD.a[id], q = aSnap(was[id].x, was[id].y); if (!a || !q) continue; const lab = aLab(...q), home = aHomeLabs(AKIND[a.k].home).has(lab); if (!aHomeLabs(AKIND[a.k].home).size) continue;
+    if (home ? a.out : !a.out || aLab(a.out.x, a.out.y) !== lab) { w[id] = { x: Math.floor(q[0]), y: Math.floor(q[1]), s }; delete NUDGE['island:' + id]; if (!home) shut.push(a.name); } }
+  if (Object.keys(w).length) farmWrite(d => { for (const id in w) if (d.a[id]) d.a[id] = { ...d.a[id], out: w[id] }; });
+  if (shut.length) toast(shut.length > 2 ? `${shut.length} animals are shut out. Tap one to bring it home` : `${shut.join(' and ')} ${shut.length > 1 ? 'are' : 'is'} shut out. Tap to bring ${shut.length > 1 ? 'them' : shut[0]} home`);
+  return r;
+}
+setInterval(() => { try { // back home a while: forget they were ever out
+  if (!STARTED || AREA !== 'island') return; delete FB_SPOT._reg; const s = Math.floor(now() / ASEG), L = Object.keys(FARMD.a).filter(id => { const a = FARMD.a[id]; return a.out && AKIND[a.k] && fbState(AKIND[a.k].home) === 'done' && aWayHome(a) && s - a.out.s > 8; }); if (L.length) farmWrite(d => { for (const id of L) if (d.a[id]) { d.a[id] = { ...d.a[id] }; delete d.a[id].out; } });
+} catch (e) { tWarn('pens', e); } }, 20000);
+
+// ---- bringing one home: cows, sheep and goats come along on a rope, hens are carried
+const LEAD_GAP = 31;
+const herder = () => partHere() && PART.ld ? PART.ld.id : null;
+function leadStart(id) {
+  const a = FARMD.a[id], p = ANIM_AT[id]; if (!a || !p || AREA !== 'island') return; if (herder() === id) return toast(`${partnerName()} has got ${a.name}`);
+  let trail = [[p.x, p.y], [P.x, P.y]]; if (!lineClear(P.x, P.y, p.x, p.y)) { // a rock between you: it comes round. A fence between you: no
+    const [px, py] = ptile(), w = px === Math.floor(p.x / T) && py === Math.floor((p.y - 1) / T) ? [] : bfs(px, py, [[Math.floor(p.x / T), Math.floor((p.y - 1) / T)]]); if (!w || w.length > 7) return hint(`Go round to ${a.name}, the way is blocked`);
+    trail = [[p.x, p.y], ...w.slice(0, -1).reverse().map(([x, y]) => [(x + .5) * T, (y + .65) * T]), [P.x, P.y]]; }
+  P.tasks = []; P.path = null; delete NUDGE['island:' + id]; const carry = AKIND[a.k].home === 'coop'; LEAD = { id, carry, x: p.x, y: p.y, flip: !!p.flip, moving: false, trail };
+  farmSay(id); sfx('rustle', .5); toast(carry ? `You pick up ${a.name}. Tap ${a.name} again to put down` : `${a.name} is on the rope. Tap ${a.name} again to let go`); sendPresence();
+}
+function leadDrop(force) {
+  const L = LEAD; if (!L) return; const a = FARMD.a[L.id]; if (!a) { LEAD = null; return; }
+  let q = [L.x, L.y]; if (L.carry && !force) { const [dx, dy] = [[0, 1], [-1, 0], [1, 0], [0, -1]][P.dir], f = [P.x + dx * 13, P.y + 3 + dy * 12]; q = lineClear(P.x, P.y, ...f) && aOk(Math.floor(f[0] / T), Math.floor((f[1] - 1) / T)) ? f : [P.x, P.y + 3]; }
+  const land = force ? withArea('island', () => aSnap(q[0], q[1], 6)) : aSnap(q[0], q[1], 1); if (!land && !force) return toast(`${a.name} won't settle here. Try some grass`);
+  if (land && !force && !lineClear(q[0], q[1], land[0], land[1])) return toast('Not enough room here');
+  LEAD = null; const s = Math.floor(now() / ASEG), out = land ? { x: Math.floor(land[0]), y: Math.floor(land[1]), s } : null; delete NUDGE['island:' + L.id]; farmWrite(d => { if (!d.a[L.id]) return; d.a[L.id] = { ...d.a[L.id] }; if (out) d.a[L.id].out = out; else delete d.a[L.id].out; });
+  sendPresence(); if (force) return; farmSay(L.id); const h = gameNow().getHours(); toast(!aWayHome(FARMD.a[L.id]) ? `${a.name} will stay here. The way home is shut` : h >= 19 || h < 7 ? `${a.name} trots in to bed` : `${a.name} is free to wander home`);
+}
+function leadStep(dt, x0, y0) {
+  const L = LEAD; if (!L) return; if (AREA !== 'island' || travelling || DSEQ || FERRY.ride || P.seat || !FARMD.a[L.id] || Math.hypot(P.x - x0, P.y - y0) > 24) return leadDrop(true);
+  if (herder() === L.id && String(PART.peer) < String(myPeer)) { LEAD = null; return; } // both reached for the same one
+  if (L.carry) { L.x = P.x; L.y = P.y; L.moving = P.moving; if (P.dir === 1) L.flip = false; else if (P.dir === 2) L.flip = true; return; }
+  const tr = L.trail, e = tr[tr.length - 1]; if (Math.hypot(P.x - e[0], P.y - e[1]) > 2) tr.push([P.x, P.y]); let len = Math.hypot(P.x - tr[tr.length - 1][0], P.y - tr[tr.length - 1][1]); for (let i = 1; i < tr.length; i++) len += Math.hypot(tr[i][0] - tr[i - 1][0], tr[i][1] - tr[i - 1][1]);
+  let go = Math.min(len - LEAD_GAP, 86 * dt), mv = go > .15; const sx = L.x; while (go > 0 && tr.length > 1) { const [ax, ay] = tr[0], [bx, by] = tr[1], l = Math.hypot(bx - ax, by - ay); if (l <= go) { tr.shift(); go -= l; } else { tr[0] = [ax + (bx - ax) * go / l, ay + (by - ay) * go / l]; go = 0; } }
+  L.x = tr[0][0]; L.y = tr[0][1]; if (Math.abs(L.x - sx) > .05) L.flip = L.x > sx; if (mv) L.mt = now(); L.moving = now() - (L.mt || 0) < 160;
+}
+function leadPos(id, a) { // an animal in someone's hands, mine or my partner's
+  if (LEAD && LEAD.id === id) return { ...LEAD, lead: P, trail: null, px: P.x, py: P.y, dir: P.dir };
+  if (herder() === id) { const l = PART.ld, H = HELD && HELD.id === id ? HELD : (HELD = { id, x: l.x, y: l.y }), k = Math.hypot(l.x - H.x, l.y - H.y) > 60 ? 1 : .18; H.x += (l.x - H.x) * k; H.y += (l.y - H.y) * k; H.t = now(); H.o = JSON.stringify(a.out || 0); const c = AKIND[a.k].home === 'coop'; return { x: c ? PART.rx : H.x, y: c ? PART.ry : H.y, carry: c, flip: l.f, moving: l.m, lead: PART, px: PART.rx, py: PART.ry, dir: PART.dir }; }
+  if (HELD && HELD.id === id) { if (now() - HELD.t < 2500 && JSON.stringify(a.out || 0) === HELD.o) return { x: HELD.x, y: HELD.y, moving: false, flip: false, lead: null }; HELD = null; }
+  return null;
+}
+function drawRope(x0, y0, x1, y1) { const sag = Math.max(1, 9 - Math.hypot(x1 - x0, y1 - y0) * .22), n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0))); for (let i = 0; i <= n; i++) { const u = i / n, x = Math.round(x0 + (x1 - x0) * u), y = Math.round(y0 + (y1 - y0) * u + Math.sin(u * Math.PI) * sag); ctx.fillStyle = '#5a2e22'; ctx.fillRect(x, y + 1, 1, 1); ctx.fillStyle = i % 4 < 2 ? '#e6c890' : '#c99d62'; ctx.fillRect(x, y, 1, 1); } }
+function drawLost(x, y) { ctx.fillStyle = '#5a2e22'; ctx.fillRect(x - 4, y - 11, 9, 11); ctx.fillRect(x - 1, y, 3, 2); ctx.fillStyle = '#fff8e8'; ctx.fillRect(x - 3, y - 10, 7, 9); ctx.fillRect(x, y - 1, 1, 2); ctx.fillStyle = '#d8482e'; ctx.fillRect(x, y - 9, 1, 5); ctx.fillRect(x, y - 3, 1, 1); }
+{ const _c = critList; critList = function () { const h = herder(); return LEAD || h ? _c().filter(b => !b.farm || (b.id !== (LEAD && LEAD.id) && b.id !== h)) : _c(); }; }
+{ const _f = useFront; useFront = function () { if (P.tool !== 'fence' && P.tool !== 'path' && !isRoom()) { const [px, py] = ptile(), d = [[0, 1], [-1, 0], [1, 0], [0, -1]][P.dir]; if (gateAt(px + d[0], py + d[1])) return gateDo(px + d[0], py + d[1]); } if (LEAD) return leadDrop(); return _f(); }; }
+// ==== end of gates and wandering animals ====
 boot().catch(e => { console.error(e); showTitle('Something went wrong starting up: ' + (e && e.message)); });
 }
