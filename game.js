@@ -1218,14 +1218,14 @@ async function connectRoom() {
     if (!p) { if (PART) { toast((PART.name || 'Your partner') + ' left the island'); } PART = null; updatePartnerUI(); return; }
     const pr = p.presence;
     if (!PART || PART.peer !== p.peer) { PART = { peer: p.peer, rx: pr.x, ry: pr.y, anim: 0 }; toast((pr.name || 'Your partner') + ' is here'); }
-    const pa = ['village', 'woods', 'cove', 'meadow', 'hills'].includes(pr.a) || (isRoom(String(pr.a)) && AREA_NAME[pr.a]) ? pr.a : 'island'; if (PART.area && PART.area !== pa) toast((pr.name || 'Your partner') + (isRoom(pa) ? ' went into ' + AREA_NAME[pa] : isRoom(PART.area) ? ' came back out' : pa === 'village' ? (PART.area === 'island' ? ' took the ferry to Larkhaven' : ' went to Larkhaven') : AREA_EXTRA[pa] ? ' went to ' + AREA_EXTRA[pa] : ' went home to the island')); if (PART.area !== pa) { PART.rx = +pr.x || 0; PART.ry = +pr.y || 0; }
-    Object.assign(PART, { area: pa, x: +pr.x || 0, y: +pr.y || 0, dir: (pr.d | 0) % 4, moving: !!pr.m, look: pr.look, name: String(pr.name || 'Partner').slice(0, 20), uid: pr.uid, hold: pr.hold || null, hugT: +pr.hug || 0, pushT: +pr.pu || 0, fish: pr.fi || null, kissT: +pr.ks || 0, emote: pr.em || null, tool: pr.tool, swing: +pr.sw || 0, sb: pr.sb || null });
+    const pa = ['village', 'woods', 'cove', 'meadow', 'hills'].includes(pr.a) || (isRoom(String(pr.a)) && AREA_NAME[pr.a]) ? pr.a : 'island'; if (PART.area && PART.area !== pa && !FERRY.ride) toast((pr.name || 'Your partner') + (isRoom(pa) ? ' went into ' + AREA_NAME[pa] : isRoom(PART.area) ? ' came back out' : pa === 'village' ? (PART.area === 'island' ? ' took the ferry to Larkhaven' : ' went to Larkhaven') : AREA_EXTRA[pa] ? ' went to ' + AREA_EXTRA[pa] : ' went home to the island')); if (PART.area !== pa) { PART.rx = +pr.x || 0; PART.ry = +pr.y || 0; }
+    Object.assign(PART, { area: pa, x: +pr.x || 0, y: +pr.y || 0, dir: (pr.d | 0) % 4, moving: !!pr.m, look: pr.look, name: String(pr.name || 'Partner').slice(0, 20), uid: pr.uid, hold: pr.hold || null, hugT: +pr.hug || 0, pushT: +pr.pu || 0, fish: pr.fi || null, kissT: +pr.ks || 0, emote: pr.em || null, tool: pr.tool, swing: +pr.sw || 0, sb: pr.sb || null, fr: pr.fr && typeof pr.fr === 'object' ? { s: String(pr.fr.s), x: +pr.fr.x || 0, y: +pr.fr.y || 0 } : null, fc: !!pr.fc });
     updatePartnerUI();
   }, e => console.warn('room peers', e));
 }
 function sendPresence() {
   if (!ROOM) return; const t = now(); if (t - presT < 90) return;
-  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null };
+  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null, fr: FERRY.ride && !ARRIVE ? { s: FERRY.ride.stage, x: Math.round(FERRY.ride.sx), y: Math.round(FERRY.ride.sy) } : null, fc: ferryHere() && (FERRY.onDeck || Date.now() < FERRY.calledUntil) ? 1 : 0 };
   const s = JSON.stringify(pr); if (s === lastPres) return; lastPres = s; presT = t;
   ROOM.presence(pr).catch(() => { });
 }
@@ -2744,7 +2744,7 @@ function buildIslandFerry() {
   AREAS.island = AREAS.island || {}; saveArea('island');
   const idk = FERRY_DOCK.island; AREAS.island.exits = LIB['coast/ferry'] && MH > 43 ? [{ to: 'village', x0: idk.tx + FERRY_PLANK, x1: idk.tx + FERRY_PLANK, y0: idk.ty, y1: idk.ty, go: ferryPier }] : [{ to: 'village', x0: 27 + OX, x1: 29 + OX, y0: shoreY + 3, y1: shoreY + 4 }];
 }
-function islandArrive() { return [DOOR_X, shoreY + 1]; }
+function islandArrive() { const y = shoreY + 1, taken = PART && partHere() && Math.hypot(PART.x - (DOOR_X + .5) * T, PART.y - (y + .5) * T) < 11; return [DOOR_X + (taken ? 1 : 0), y]; } // beside your partner, not on top of them
 // ============================================================ Bram's walk-on ferry (Dec 9)
 // A real boat (coast/ferry, 10 tiles long, cut from an AI sheet) moors with its gangplank side against the boards: in the
 // village along the north edge of the main pier, on the island against the T-head at the end of the jetty. It is drawn
@@ -2773,7 +2773,7 @@ function ferryImgs() {
   return FERRY_IMG = { base: im, noPlank, ramp, shadow };
 }
 const ferryHere = () => !!(IMG['coast/ferry'] && FERRY_DOCK[AREA]);
-function ferryWanted() { const f = ferryState(); return (f.docked && !f.night) || Date.now() < FERRY.calledUntil || FERRY.onDeck || !!FERRY.ride; }
+function ferryWanted() { const f = ferryState(); return (f.docked && !f.night) || Date.now() < FERRY.calledUntil || FERRY.onDeck || !!FERRY.ride || (partHere() && PART.fc); }
 function ferryXY() { const d = FERRY_DOCK[AREA]; return [d.tx * T + 4 + Math.round(FERRY.dx), d.ty * T - 90]; } /* sits at its own waterline, 2 px under the dock edge (Oliver) */ // the sprite's box (before mirroring)
 const ferryW = (x0, sx) => x0 + 80 + (sx - 80) * FERRY.s; // sprite x -> world x
 function ferryDeck(sx, sy) { // can your feet be here (sprite coords, unmirrored)
@@ -2810,6 +2810,20 @@ function ferryArrive(a) {
   FERRY.s = -1; FERRY.dx = (1 - ease(clamp(a / 3000, 0, 1))) * FERRY_FAR;
   if (a > 3000) { FERRY.anchor = clamp((a - 3000) / 220, 0, 4); FERRY.plank = clamp((a - 3700) / 600, 0, 1); } else { FERRY.anchor = 0; FERRY.plank = 0; }
   return a > 4400;
+}
+// riding together: when your partner casts off, the boat leaves on your screen too, and takes you along if you are aboard
+let frWas = '';
+function ferryMate() {
+  const f = PART && partHere() && ferryHere() ? PART.fr : null, s = f ? AREA + f.s : ''; if (s === frWas) return; frWas = s; if (!f || FERRY.ride || ARRIVE || FERRY.area !== AREA) return;
+  if (f.s === 'out') {
+    if (FERRY.vis === 'here' && FERRY.onDeck) { if (openPanel === 'ferry') closeModal(); P.tasks = []; P.path = null; ferryRide(); toast(`${PART.name} asked Bram to cast off`); }
+    else { FERRY.vis = 'out'; FERRY.t0 = now(); FERRY.ring = now(); sfx('bell', .4); }
+  } else if (f.s === 'in' && FERRY.vis === 'gone') { FERRY.vis = 'in'; FERRY.t0 = now(); }
+}
+// your partner stands on the deck of the boat you see, wherever it has got to
+function ferryPart() {
+  if (!PART) return; if (PART.fr) PART.frL = PART.fr; else if (!FERRY.ride) PART.frL = null; const f = PART.frL; if (!f || !partHere() || !ferryHere() || FERRY.vis === 'gone') return;
+  const [x0, y0] = ferryXY(); PART.rx = PART.x = ferryW(x0, f.x); PART.ry = PART.y = y0 + f.y; PART.dir = FERRY.s > 0 ? 2 : 1; PART.moving = false;
 }
 // runs every frame; returns true while a ride holds the controls
 function ferryStep(dt) {
@@ -2851,6 +2865,7 @@ function ferryRide() {
   const [x0, y0] = ferryXY(); let sx = 80 + (P.x - x0 - 80) / FERRY.s, sy = P.y - y0; /* keep your exact spot on deck for the ride */
   const fits = (a, b) => [[-4, -2], [4, -2], [-4, 3], [4, 3]].every(([ex, ey]) => b + ey <= 64 && ferryDeck(a - ex * FERRY.s, b + ey));
   if (!fits(sx, sy)) { sx = 60; sy = 56; }
+  const mate = PART && partHere() ? PART.fr : null; if (mate && Math.hypot(mate.x - sx, mate.y - sy) < 11) { const o = [-14, 14].find(o => fits(mate.x + o, mate.y)); if (o) { sx = mate.x + o; sy = mate.y; } } // side by side, not on top of each other
   FERRY.ride = { stage: 'out', t0: now(), to: d.to, rx, ry, sx, sy }; FERRY.ring = now(); sfx('bell', .6); P.hold = null;
 }
 function ferryPier() { // the boards at the berth: when the boat is away, ring for Bram
@@ -4842,10 +4857,12 @@ const keys = new Set(); let joy = null, holdWalk = null;
 // ease the partner towards where they really are; runs every frame, also while a seat, a door or the ferry has hold of you
 function partGlide(dt) {
   if (PART) { const k = Math.min(1, dt * 12); PART.rx += (PART.x - PART.rx) * k; PART.ry += (PART.y - PART.ry) * k; if (Math.hypot(PART.x - PART.rx, PART.y - PART.ry) > 80) { PART.rx = PART.x; PART.ry = PART.y; } if (PART.moving) PART.anim += dt; }
+  ferryPart();
 }
 function update(dt) {
+  ferryMate();
   if (doorStep(dt)) { partGlide(dt); updateVillagers(dt); socialUI(); return; }
-  if (ferryStep(dt)) { partGlide(dt); updateVillagers(dt); socialUI(); return; }
+  if (ferryStep(dt)) { sendPresence(); partGlide(dt); updateVillagers(dt); socialUI(); return; }
   const T0 = now(); let vx = 0, vy = 0;
   if (keys.has('arrowleft') || keys.has('a')) vx -= 1; if (keys.has('arrowright') || keys.has('d')) vx += 1;
   if (keys.has('arrowup') || keys.has('w')) vy -= 1; if (keys.has('arrowdown') || keys.has('s')) vy += 1;
