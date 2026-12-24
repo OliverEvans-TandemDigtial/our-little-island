@@ -3338,15 +3338,17 @@ function homeWalls(g, RW, RH, door, old) {
 // ---- doing things with the furniture
 const bedRows = f => f.bed || [23, 50]; // sprite rows: where the quilt folds over, and its last row
 const BEDC = new Map();
-function bedQuilt(o, on, br) { // the bed's own quilt, raised over each sleeper; `on` = their x offsets, br = 1 on the in-breath
+function bedQuilt(o, on, br) { // the bed's own quilt as one sheet laid over everyone in it; `on` = the sleepers' x offsets, br = 1 on the in-breath
   const im = IMG[o.k], key = o.k + on + br; if (BEDC.get(key)?.im === im) return BEDC.get(key).c;
   const w = im.width, h = im.height, [fold, end] = bedRows(FURN[o.fk]), c = mk(w, h), x = c.getContext('2d'), mid = Math.round(w / 2), feet = end - 7;
+  const L = mid + on[0] - 9, R = mid + on[on.length - 1] + 9, ease = d => d <= 0 ? 0 : d >= 5 ? 1 : Math.sin(d / 5 * Math.PI / 2); // one swell from the first sleeper's side to the last one's
   x.drawImage(im, 0, fold, w, end - fold + 1, 0, fold, w, end - fold + 1);
-  for (const dx of on) for (let u = -8; u <= 8; u++) {
-    const round = Math.sqrt(1 - (u / 8.6) ** 2), X = mid + dx + u, up = y => y > feet + 3 ? 0 : Math.round(round * (y > feet - 3 ? 4 : y < fold + 12 ? 2 + br : 2));
-    for (let y = fold - 3; y <= end; y++) { const l = up(y), sy = y + l; if (sy < fold || sy > end) continue; x.drawImage(im, X, sy, 1, 1, X, y, 1, 1); }
-    for (let y = fold - up(fold); y <= feet + 3; y++) { const a = u < -5 ? .1 : u < 0 ? .2 : u < 4 ? .06 : u < 7 ? -.16 : -.32, t = y > feet - 3 && y < feet && u > -7 && u < 7 ? .12 : 0, v = a + t; x.fillStyle = v > 0 ? `rgba(255,246,214,${v})` : `rgba(44,14,30,${-v})`; x.fillRect(X, y, 1, 1); }
-    if (Math.abs(u) < 8) { x.fillStyle = 'rgba(44,14,30,.34)'; x.fillRect(X, feet + 3 + (Math.abs(u) < 6 ? 1 : 0), 1, 1); }
+  for (let X = Math.max(0, L); X <= Math.min(w - 1, R); X++) {
+    const side = Math.min(ease(X - L + 1), ease(R - X + 1)), toe = Math.max(...on.map(dx => 1 - Math.abs(X - mid - dx) / 5)), up = y => y > feet + 3 ? 0 : Math.round(side * (y < fold + 12 ? 2 + (y > fold + 2 ? br : 0) : 2) + (y > feet - 3 && toe > 0 ? 1 : 0));
+    for (let y = fold - 3; y <= end; y++) { const sy = y + up(y); if (sy < fold || sy > end) continue; x.drawImage(im, X, sy, 1, 1, X, y, 1, 1); }
+    for (let y = fold - up(fold); y <= feet + 3; y++) { // light from the left: a soft edge at each side of the swell, toes just showing at the end
+      const v = X < L + 3 ? .1 : X > R - 2 ? -.2 : X > R - 5 ? -.1 : toe > 0 && y > feet - 3 && y < feet ? .14 : 0; if (!v) continue; x.fillStyle = v > 0 ? `rgba(255,246,214,${v})` : `rgba(44,14,30,${-v})`; x.fillRect(X, y, 1, 1); }
+    if (toe > 0) { x.fillStyle = 'rgba(44,14,30,.22)'; x.fillRect(X, feet + 3, 1, 1); }
   }
   BEDC.set(key, { im, c }); return c;
 }
