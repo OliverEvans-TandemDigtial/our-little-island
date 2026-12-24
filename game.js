@@ -652,6 +652,7 @@ const AIWOMAN = {}; for (const k in AIWOMAN_SRC) { const im = new Image(); im.sr
 const aiReady = S => Object.values(S).every(im => im.complete && im.naturalWidth);
 // gestures (Dec 9): wave and hand-holding sheets (rows = dirs) + a code blink on the standing frame. act(row name, frame, extraShadow, flip)
 function aiGesture(who, dir, T0, opt, act, X, Y) {
+  if (who.fd && T0 - who.fd.t > FOUND_UP) { act('wave', 1); return true; } // holding up what they found
   const em = who.emote, we = em && em.k === 'wave' ? T0 - em.t : -1;
   if (we >= 0 && we < 2200 && !who.moving) { act('wave', we < 220 ? 0 : 1 + Math.floor((we - 220) / 200) % 3); return true; }
   const um = opt && opt.umb, h = opt && opt.hold; if (um && !h && !um.free) { const f = who.moving ? Math.floor(who.anim * 10) % 4 : 1; act('hold', f, 0, !!um.flip, who.moving && f % 2 === 0 ? 3 : 0); return true; }
@@ -1235,13 +1236,13 @@ async function connectRoom() {
     const pr = p.presence;
     if (!PART || PART.peer !== p.peer) { PART = { peer: p.peer, rx: pr.x, ry: pr.y, anim: 0 }; toast((pr.name || 'Your partner') + ' is here'); }
     const pa = ['village', 'woods', 'cove', 'meadow', 'hills'].includes(pr.a) || (isRoom(String(pr.a)) && AREA_NAME[pr.a]) ? pr.a : 'island'; if (PART.area && PART.area !== pa && !FERRY.ride) toast((pr.name || 'Your partner') + (isRoom(pa) ? ' went into ' + AREA_NAME[pa] : isRoom(PART.area) ? ' came back out' : pa === 'village' ? (PART.area === 'island' ? ' took the ferry to Larkhaven' : ' went to Larkhaven') : AREA_EXTRA[pa] ? ' went to ' + AREA_EXTRA[pa] : ' went home to the island')); if (PART.area !== pa) { PART.rx = +pr.x || 0; PART.ry = +pr.y || 0; }
-    Object.assign(PART, { area: pa, x: +pr.x || 0, y: +pr.y || 0, dir: (pr.d | 0) % 4, moving: !!pr.m, look: pr.look, name: String(pr.name || 'Partner').slice(0, 20), uid: pr.uid, hold: pr.hold || null, hugT: +pr.hug || 0, pushT: +pr.pu || 0, fish: pr.fi || null, kissT: +pr.ks || 0, emote: pr.em || null, tool: pr.tool, swing: +pr.sw || 0, sb: pr.sb || null, fr: pr.fr && typeof pr.fr === 'object' ? { s: String(pr.fr.s), x: +pr.fr.x || 0, y: +pr.fr.y || 0 } : null, fc: !!pr.fc, ld: pr.ld && typeof pr.ld === 'object' && FARMD.a[pr.ld.id] ? { id: String(pr.ld.id), x: +pr.ld.x || 0, y: +pr.ld.y || 0, f: !!pr.ld.f, m: !!pr.ld.m } : null });
+    Object.assign(PART, { area: pa, x: +pr.x || 0, y: +pr.y || 0, dir: (pr.d | 0) % 4, moving: !!pr.m, look: pr.look, name: String(pr.name || 'Partner').slice(0, 20), uid: pr.uid, hold: pr.hold || null, hugT: +pr.hug || 0, pushT: +pr.pu || 0, fish: pr.fi || null, kissT: +pr.ks || 0, emote: pr.em || null, tool: pr.tool, swing: +pr.sw || 0, sb: pr.sb || null, fd: !/^find\/[a-z]+$/.test(pr.fd || '') ? null : PART.fd && PART.fd.k === pr.fd ? PART.fd : { k: pr.fd, t: now() }, fr: pr.fr && typeof pr.fr === 'object' ? { s: String(pr.fr.s), x: +pr.fr.x || 0, y: +pr.fr.y || 0 } : null, fc: !!pr.fc, ld: pr.ld && typeof pr.ld === 'object' && FARMD.a[pr.ld.id] ? { id: String(pr.ld.id), x: +pr.ld.x || 0, y: +pr.ld.y || 0, f: !!pr.ld.f, m: !!pr.ld.m } : null });
     updatePartnerUI();
   }, e => console.warn('room peers', e));
 }
 function sendPresence() {
   if (!ROOM) return; const t = now(); if (t - presT < 90) return;
-  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null, fr: FERRY.ride && !ARRIVE ? { s: FERRY.ride.stage, x: Math.round(FERRY.ride.sx), y: Math.round(FERRY.ride.sy) } : null, fc: ferryHere() && (FERRY.onDeck || Date.now() < FERRY.calledUntil) ? 1 : 0, ld: LEAD ? { id: LEAD.id, x: Math.round(LEAD.x), y: Math.round(LEAD.y), f: LEAD.flip ? 1 : 0, m: LEAD.moving ? 1 : 0 } : null };
+  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null, fd: P.fd ? P.fd.k : null, fr: FERRY.ride && !ARRIVE ? { s: FERRY.ride.stage, x: Math.round(FERRY.ride.sx), y: Math.round(FERRY.ride.sy) } : null, fc: ferryHere() && (FERRY.onDeck || Date.now() < FERRY.calledUntil) ? 1 : 0, ld: LEAD ? { id: LEAD.id, x: Math.round(LEAD.x), y: Math.round(LEAD.y), f: LEAD.flip ? 1 : 0, m: LEAD.moving ? 1 : 0 } : null };
   const s = JSON.stringify(pr); if (s === lastPres) return; lastPres = s; presT = t;
   ROOM.presence(pr).catch(() => { });
 }
@@ -1389,6 +1390,7 @@ function render(t) {
   drawCursor(T0);
   fishDL(dl, T0); railFront(dl); drawFerry(T0, dl); doorDL(dl); roomFX(dl, T0); homeDL(dl, T0); dl.sort((a, b) => a.y - b.y); for (const d of dl) { d.f(); if (d.gf) grassFront(d.gf[0], d.gf[1], d.gf[2], d.gf[3], d.gf[4]); }
   drawFX(T0);
+  foundDraw(P, mx, my, T0); if (partHere()) foundDraw(PART, qx, qy, T0);
   drawSmoke(T0);
   drawJobArrow(T0); drawPlace(T0);
   // splashes
@@ -2255,13 +2257,13 @@ function askAccept(v) { const a = vAskOpen(v); if (!a) return; ASKS.acc = { ...(
   sfx('pickup'); toast(`Added to your quests: ${a.n} ${ITEMS[a.k][1].toLowerCase()}${a.k === 'wool' || a.k === 'milk' ? '' : 's'} for ${v.name}`); }
 function questList() { const out = []; for (const v of VILLAGERS) { const a = vAskOpen(v); if (a && (ASKS.acc || {})[a.key]) out.push([v, a]); } return out; }
 function questBtn() { let b = $('#questBtn'); if (!b) { const tr = $('#tr'), pb = $('#pocketBtn'); if (!tr || !pb) return; b = document.createElement('button'); b.className = 'btn ghost'; b.id = 'questBtn'; b.title = 'Quests (Q)'; b.onclick = openQuests; tr.insertBefore(b, pb); }
-  const n = questList().length, t = '<span>Quests</span>' + (n ? `<b class="bdg">${n}</b>` : ''); if (b.dataset.h !== t) { b.dataset.h = t; b.innerHTML = t; b.setAttribute('aria-label', `Quests, ${n} active (Q)`); } }
+  const n = questList().length + (lostGot() ? 1 : 0), t = '<span>Quests</span>' + (n ? `<b class="bdg">${n}</b>` : ''); if (b.dataset.h !== t) { b.dataset.h = t; b.innerHTML = t; b.setAttribute('aria-label', `Quests, ${n} active (Q)`); } }
 function openQuests() {
   const draw = () => { if (openPanel !== 'quests') return; const q = questList(), j = typeof jobNext === 'function' ? jobNext() : null;
     const items = q.map(([v, a]) => { const have = POCKET[a.k] || 0, ok = have >= a.n;
       return `<li><span><img class="px" alt="" src="${vPortrait(v)}" style="width:44px;height:44px"></span><div><b>${esc(v.name)}</b>: ${a.n} ${esc(ITEMS[a.k][1].toLowerCase())}${a.k === 'wool' || a.k === 'milk' ? '' : 's'} <span class="small">(${esc(a.why.toLowerCase())})</span>
         <div class="small">${ok ? '<b>Ready.</b> ' : ''}You have ${have} of ${a.n}. Reward ${a.reward} coins. Open until ${clockTxt(a.ends)}${DAY >= 86400000 ? ' ' + new Date(a.ends).toLocaleDateString([], { weekday: 'short' }) : ''}. ${ok ? `Take it to ${esc(v.name)} in Larkhaven and open Asks.` : ''}</div></div></li>`; }).join('');
-    $('#mBody').innerHTML = `${todoQuestHtml()}<h3>Villager asks</h3>${items ? `<ul class="jobs">${items}</ul>` : `<p class="empty">No quests yet. A villager with a yellow ! bubble has a little job: talk to them, open Asks and press Accept.</p>`}
+    $('#mBody').innerHTML = `${lostQuestHtml()}${todoQuestHtml()}<h3>Villager asks</h3>${items ? `<ul class="jobs">${items}</ul>` : `<p class="empty">No quests yet. A villager with a yellow ! bubble has a little job: talk to them, open Asks and press Accept.</p>`}
       <h3>Island job</h3>${j ? `<p>${esc(j.text)}${j.n > 1 ? ` (${jobCount(j)}/${j.n})` : ''}</p><p><button class="btn ghost" id="qJobs">All island jobs</button></p>` : '<p class="empty">All island jobs done.</p>'}`;
     const jb = $('#qJobs'); if (jb) jb.onclick = () => { closeModal(); openJobs(); }; };
   modal('Quests', '', 'quests'); draw(); questRedraw = draw;
@@ -4879,6 +4881,7 @@ function partGlide(dt) {
 function update(dt) {
   ferryMate();
   if (doorStep(dt)) { partGlide(dt); updateVillagers(dt); socialUI(); return; }
+  if (foundStep()) { sendPresence(); partGlide(dt); updateVillagers(dt); socialUI(); return; }
   if (ferryStep(dt)) { sendPresence(); partGlide(dt); updateVillagers(dt); socialUI(); return; }
   const T0 = now(); let vx = 0, vy = 0;
   if (keys.has('arrowleft') || keys.has('a')) vx -= 1; if (keys.has('arrowright') || keys.has('d')) vx += 1;
@@ -5235,7 +5238,7 @@ let openPanel = null, onClose = null;
 function modal(title, html, panel, close) { if (!$('#modal').classList.contains('on')) sfx('page', .8); $('#mTitle').textContent = title; $('#mBody').onclick = null; $('#mBody').innerHTML = html; $('#modal').classList.add('on'); openPanel = panel || 'x'; onClose = close || null; }
 function closeModal() { if ($('#modal').classList.contains('on')) sfx('close', .7); $('#modal').classList.remove('on'); const f = onClose; openPanel = null; onClose = null; if (f) f(); }
 $('#mClose').onclick = closeModal;
-$('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
+$('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal' && !(FOUND && now() - FOUND.openT < 700)) closeModal(); }); // a tap meant for walking must not shut the "you found it" window
 const itemCell = (k, n, side) => `<button class="item" data-k="${k}" data-side="${side}" aria-label="${esc(ITEMS[k][1])} ${n}"><img class="px" alt="" src="${src(ITEMS[k][0])}"><b>${n}</b>${esc(ITEMS[k][1])}</button>`;
 // ---- the pocket (Dec 15, Oliver chose "a proper bag screen, toolbar as is"): a slot grid with category tabs, and a
 // details card for the picked item (what it is, where it comes from, what the stall pays). Tools stay on the toolbar.
@@ -7825,7 +7828,7 @@ const wetOut = () => !isRoom() && season() !== 'winter' && rainK() > .1;
 function umbUp(who, T0, busy) { let u = UMBW.get(who); if (!u) UMBW.set(who, u = { on: false, t: 0 }); const want = wetOut() && !busy; if (want !== u.on) { u.on = want; u.t = T0; if (want && who === P && u.seen) sfx('wings', .35); u.seen = 1; } return u; }
 function umbPlan(mx, my, pdir, qx, qy, qdir, hugging, T0) {
   const none = { a: null, b: null, s: null }; if (!wetOut()) { umbUp(P, T0, true); if (PART) umbUp(PART, T0, true); umbTog = 0; return none; }
-  const tooly = (w, fishing) => fishing || T0 - (w.swing || 0) < 1300 || T0 - (w.pull || 0) < 900 || T0 - (w.pushT || 0) < 1000 || (w.emote && w.emote.k === 'wave' && T0 - w.emote.t < 2250 && T0 >= w.emote.t) || ballBusy(w, T0);
+  const tooly = (w, fishing) => fishing || !!w.fd || T0 - (w.swing || 0) < 1300 || T0 - (w.pull || 0) < 900 || T0 - (w.pushT || 0) < 1000 || (w.emote && w.emote.k === 'wave' && T0 - w.emote.t < 2250 && T0 >= w.emote.t) || ballBusy(w, T0);
   const ub = partHere(), a = umbUp(P, T0, P.seat || DSEQ || hugging || FISHING || REEL || tooly(P)), b = ub ? umbUp(PART, T0, hugging || PART.fish || tooly(PART)) : null;
   const dx = Math.abs(mx - qx), dy = Math.abs(my - qy), lim = umbTog ? 26 : 21, close = ub && a.on && b.on && ((dx <= lim && dy <= (umbTog ? 13 : 9)) || (holding() && dx <= 30 && dy <= 14));
   if (close) { if (!umbTog) umbTog = T0; } else umbTog = 0;
@@ -8095,10 +8098,34 @@ function bottleOpen() { const n = BOTD.d.n || 0; BOTD.write(q => { if (q.cur) { 
 { const _vh = vmailHtml; vmailHtml = function () { const n = Math.min(SCRAPS.length, BOTD.d.n || 0); return _vh() + (n ? `<h3>From the sea</h3>${Array.from({ length: n }, (_, i) => scrapHtml(n - 1 - i)).join('')}` : ''); }; }
 // lying on the ground, with a glint every few seconds; walk over it and it's yours
 let strayT = 0, glint = {};
-function strayDL(dl, T0) { if (isRoom()) return; const L = [], c = lostCur(), b = BOTD.d.cur; if (c && !c.got && c.a === AREA) L.push(['find/' + c.id, c, 0]); if (b && b.a === AREA) L.push(['find/bottle', b, 1]);
+function strayDL(dl, T0) { if (isRoom()) return; const L = [], c = lostCur(), b = BOTD.d.cur; const mine = FOUND && now() - FOUND.t > FOUND_LIFT ? FOUND.q : null; if (c && !c.got && c.a === AREA && c !== mine) L.push(['find/' + c.id, c, 0]); if (b && b.a === AREA && !(mine && FOUND.sea && b.t === mine.t)) L.push(['find/bottle', b, 1]);
   for (const [k, q, sea] of L) { const x = (q.x + .5) * T, y = (q.y + .8) * T; if (!near2(x, y)) continue; dl.push({ y, f: () => { const im = IMG[k]; if (!im) return; const r = sea ? Math.round(Math.sin(T0 / 900) * 1.4) : 0; charShadow(ctx, Math.round(x) + r, Math.round(y), im.width - 2, 3, .24); spr(k, x + r, y); const e = (T0 % 2600) / 420; if (e < 1) { const s = Math.round(Math.sin(e * Math.PI) * 3), gx = Math.round(x + 4 + r), gy = Math.round(y - im.height + 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(gx - s, gy, s * 2 + 1, 1); ctx.fillRect(gx, gy - s, 1, s * 2 + 1); } } });
     if (sea && !glint[q.t] && STARTED && Math.hypot(P.x - x, P.y - y) < 170) { glint[q.t] = 1; toast('Something is glinting at the water\'s edge'); }
-    if (T0 > strayT && STARTED && !openPanel && !travelling && Math.hypot(P.x - x, P.y + 4 - y) < 15) { strayT = T0 + 1500; P.pull = T0; sfx('pickup'); if (sea) setTimeout(bottleOpen, 420); else { const L0 = LOSTS[q.id], v = VBY[L0.who]; LOSTD.write(d => { if (d.cur && d.cur.id === q.id) d.cur.got = { by: ME.uid, t: T0 }; }); toast(`You found ${L0.n}! Take ${L0.n.includes('glasses') ? 'them' : 'it'} back to ${v.name} in Larkhaven`); } } } }
+    if (T0 > strayT && STARTED && !FOUND && !openPanel && !travelling && !DSEQ && !FERRY.ride && !P.seat && !REEL && Math.hypot(P.x - x, P.y + 4 - y) < 15) { strayT = T0 + 1500; foundStart(k, q, sea); } } }
+// finding something is a moment: you stop, bend down, hold it up in a burst of light, and then a window says what it is.
+// P.fd is what is being held up (sent to the partner, who sees it too); nothing moves you until the window is closed
+const FOUND_LIFT = 340, FOUND_UP = 700, FOUND_OPEN = 1900; let FOUND = null;
+const lostThem = L => L.n.includes('glasses') ? 'them' : 'it', lostGot = () => { const c = lostCur(); return c && c.got ? c : null; };
+function foundStart(k, q, sea) { const t = now(); FOUND = { k, q, sea, t, openT: Infinity }; P.fd = { k, t }; P.pull = t; P.hold = null; sfx('pickup');
+  keys.clear(); joy = null; holdWalk = null; down = null; $('#joy').style.display = 'none'; closeBarPick(); brClose(); }
+function foundStep() { const F = FOUND; if (!F) return false; const e = now() - F.t; P.tasks = []; P.path = null; P.moving = false;
+  if (e > FOUND_UP && !F.up) { F.up = true; P.dir = 0; sfx('found'); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; particles.push({ x: P.x, y: P.y - 36, vx: Math.cos(a) * 34, vy: Math.sin(a) * 28 - 8, t: now(), c: ['#fff6d8', '#ffd75e', '#f2a0b0'][i % 3] }); }
+    if (!F.sea) LOSTD.write(d => { if (d.cur && d.cur.id === F.q.id && !d.cur.got) d.cur.got = { by: ME.uid, t: now() }; }); }
+  if (e > FOUND_OPEN && !F.open) { if (openPanel) return true; F.open = true; F.openT = now(); if (F.sea) bottleOpen(); else foundOpen(F.q.id); }
+  if (F.open && !openPanel) { FOUND = null; P.fd = null; strayT = now() + 1500; return false; }
+  return true; }
+function foundOpen(id) { const L = LOSTS[id], v = VBY[L.who];
+  modal('Look what you found!', `<div class="found"><div class="fglow"><i></i><img class="px" alt="" src="${src('find/' + id)}"></div><h3>${esc(L.n)}</h3>
+    <p>${esc(v.name)} has been missing ${lostThem(L)}. Take ${lostThem(L)} back to ${esc(v.name)} in Larkhaven.</p><p class="small">${lostThem(L) === 'it' ? 'It\'s' : 'They\'re'} safe with you, and there's a reminder in Quests.</p><p><button class="btn" id="fOk">Keep ${lostThem(L)} safe</button></p></div>`, 'found'); $('#fOk').onclick = closeModal; }
+function foundDraw(w, x, y, T0) { const f = w.fd, e = f ? T0 - f.t - FOUND_LIFT : -1, im = f && IMG[f.k]; if (e < 0 || !im) return;
+  const p = Math.min(1, e / (FOUND_UP - FOUND_LIFT)), ez = 1 - (1 - p) ** 3, cx = Math.round(x), cy = Math.round(y - 8 - 38 * ez + (p < 1 ? 0 : Math.sin(e / 260) * 1.2)), g = Math.min(1, Math.max(0, e - 300) / 300);
+  if (g > 0) { // a warm round glow with eight turning beams, two pixels wide at the tip
+    for (const [R, al, c] of [[19, .22, '#ffe08a'], [14, .4, '#fff0b8'], [10, .7, '#fffbe6']]) { ctx.globalAlpha = al * g; ctx.fillStyle = c; const q = Math.round(R * g); for (let j = -q; j <= q; j++) { const h = Math.floor(Math.sqrt(q * q - j * j)); ctx.fillRect(cx - h, cy + j, h * 2 + 1, 1); } }
+    ctx.globalAlpha = g; for (let i = 0; i < 8; i++) { const a = e / 1500 + i * Math.PI / 4, r1 = (i % 2 ? 22 : 28) * g; ctx.fillStyle = i % 2 ? '#fff6d8' : '#ffd75e'; for (let r = 13; r < r1; r++) { const w = r > 18 ? 2 : 1; ctx.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), w, w); } } ctx.globalAlpha = 1; }
+  ctx.drawImage(im, cx - (im.width >> 1), cy - (im.height >> 1)); }
+const lostQuestHtml = () => { const c = lostGot(); if (!c) return ''; const L = LOSTS[c.id], v = VBY[L.who]; return `<h3>Lost and found</h3><ul class="jobs lostq"><li><span><img class="px" alt="" src="${src('find/' + c.id)}" style="width:36px;height:36px;object-fit:contain"></span><div><b>${esc(L.n)}</b><div class="small">${c.got.by === ME.uid ? 'You' : esc(partnerName())} found ${lostThem(L)}. Take ${lostThem(L)} back to ${esc(v.name)} in Larkhaven, either of you can.</div></div></li></ul>`; };
+let gotTold = null; setInterval(() => { const c = lostGot(); if (!c || !STARTED) return; const k = c.id + c.got.t; if (gotTold === k) return; gotTold = k; if (c.got.by !== ME.uid && now() - c.got.t < 60000) { sfx('chime'); toast(`${partnerName()} found ${LOSTS[c.id].n}!`); } }, 1000);
+TSFX.found = v => { [523, 659, 784, 1047].forEach((f, i) => { tone('triangle', f, f, i === 3 ? .7 : .16, .11 * v, i * .11); tone('sine', f * 2, f * 2, i === 3 ? .6 : .12, .035 * v, i * .11); }); tone('sine', 1319, 1319, .6, .05 * v, .4); tone('sine', 1568, 1568, .7, .04 * v, .48); };
 LOSTD.onChange = null;
 // ---- furniture that does something: a bath to run, fish to feed, a desk for notes to each other
 Object.assign(FURN.bathtub, { a: 'bath', msg: '' }); Object.assign(FURN['fish-tank'], { a: 'tank', msg: '' }); Object.assign(FURN['writing-desk'], { a: 'desk', msg: '' });
