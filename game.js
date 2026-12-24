@@ -73,7 +73,7 @@ const tileCls = (tx, ty) => tx < 0 || ty < 0 || tx >= MW || ty >= MH ? 0 : CLS[(
 const tilledHere = (tx, ty) => AREA === 'island' && tilledAt(tx, ty);
 function canTill(tx, ty) {
   if (AREA !== 'island') return false; const c = tileCls(tx, ty), k = tx + ',' + ty; if (c !== 2 && c !== 7) return false;
-  if (SOLID.has(k) || FENCE_AT.has(k) || ferryTile(tx, ty) !== null) return false;
+  if (SOLID.has(k) || FENCE_AT.has(k) || firmAt(tx, ty) || ferryTile(tx, ty) !== null) return false;
   if (Math.abs(tx - DOOR_X) <= 1 && ty === DOOR_Y) return false; // the cottage door step
   for (const fb of Object.values(FARMB)) if (fbPos(fb.id) && fbDoorTiles(fb, fb.tx, fb.ty).some(([x, y]) => x === tx && y === ty)) return false;
   return true;
@@ -1022,7 +1022,17 @@ function objState(o, t = now()) {
   if (o.id === 'cottage') { const k = cottageLook(), im = IMG[k], d = DOORS[k]; if (im && d) o.x = Math.round((DOOR_X + 1) * T - (d[0] + d[2] / 2 - im.width / 2)); return { k, present: true }; }
   return { k: o.k, present: true };
 }
-const isSolid = (tx, ty) => { const o = SOLID.get(tx + ',' + ty); if (!o) return false; if (o.id === 'cottage' || o.fence) return true; const s = objState(o); if (!s.present) return false; if (o.kind === 'tree' && s.mode === 'sapling') return false; return true; };
+// Things that should stop your feet but were put down as walk-through (or whose picture covers more ground than their one solid tile).
+// They live beside SOLID, not in it: fences, saplings and soil already saved on those tiles keep their place, and the tile is free again once the thing has gone.
+const FIRM = /^(site\/planks|coast\/(driftwood-log|rock-pool)|prop\/(basket-bread|watering-can-tin)|pond\/stones)$/;
+function firmAt(tx, ty) {
+  if (isRoom()) return null;
+  if (!SOLID.firm || SOLID.firmN !== OBJ.length) { const M = SOLID.firm = new Map(); SOLID.firmN = OBJ.length;
+    for (const o of OBJ) { if (!FIRM.test(o.k)) continue; const w = (SIZES[o.k] || [16])[0], l = o.x - w / 2, y = Math.floor((o.y - 2) / T);
+      for (let x = Math.floor(l / T); x * T < l + w; x++) if (Math.min(l + w, (x + 1) * T) - Math.max(l, x * T) >= 6) M.set(x + ',' + y, o); } }
+  const o = SOLID.firm.get(tx + ',' + ty); return o && objState(o).present ? o : null;
+}
+const isSolid = (tx, ty) => { const o = SOLID.get(tx + ',' + ty); if (!o) return !!firmAt(tx, ty); if (o.id === 'cottage' || o.fence) return true; const s = objState(o); if (!s.present) return false; if (o.kind === 'tree' && s.mode === 'sapling') return false; return true; };
 const walkable = (tx, ty) => { const fy = ferryTile(tx, ty); if (fy !== null) return fy; const c = tileCls(tx, ty); return c !== 0 && !isSolid(tx, ty); };
 // front rails sit on the dock's last row of boards: drawn in the y-sort at the rail's foot, so people behind them are behind them
 function railFront(dl) { const r = GROUND && GROUND.rfg; if (!r) return;
@@ -1033,6 +1043,12 @@ function dockEdge(tx, ty, px, py) { const lx = px - tx * T, ly = py - ty * T, w 
 // the doorstep: feet may walk up the building's bottom tile inside the door's width, right to the door, so you can stand at it
 function doorZone(x, y) { const o = SOLID.get(Math.floor(x / T) + ',' + Math.floor(y / T)); if (!o || o.kind !== 'house') return null; const r = typeof doorRect === 'function' && doorRect(o); if (!r) return null;
   return x >= r.x + 1 && x <= r.x + r.w - 1 && y >= r.y + r.h - 3 && y <= o.y + 2 ? o : null; }
+// something solid is where you stand (a rock grew back, a fence went up): pushing any way walks you out to the nearest open tile
+function stepClear(d) {
+  if (walkablePx(P.x, P.y)) return; const [tx, ty] = ptile(); let b = null, m = 1e9;
+  for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { if (!walkable(tx + i, ty + j)) continue; const x = (tx + i + .5) * T, y = (ty + j + .5) * T, l = Math.hypot(x - P.x, y - P.y); if (l < m && walkablePx(x, y)) { m = l; b = [x, y]; } }
+  if (b) { const k = Math.min(1, d / (m || 1)); P.x += (b[0] - P.x) * k; P.y += (b[1] - P.y) * k; }
+}
 function walkablePx(x, y) { // foot box
   for (const [dx, dy] of [[-4, -2], [4, -2], [-4, 3], [4, 3]]) { const tx = Math.floor((x + dx) / T), ty = Math.floor((y + dy) / T); const fy = ferryPx(x + dx, y + dy); if (fy === true) continue; if (fy === false) return false; const c = tileCls(tx, ty); if (c === 0 || (isSolid(tx, ty) && !doorZone(x + dx, y + dy))) return false; if ((c === 4 || c === 6) && dockEdge(tx, ty, x + dx, y + dy)) return false; if (c === 4 && AREA === 'island' && ty < 42 && ((x + dx) < (27 + OX) * T + 2 || (x + dx) > (30 + OX) * T - 2)) return false; }
   return true;
@@ -3585,7 +3601,8 @@ function buildWoods() {
   // woodcutter's corner at the west end of the path
   for (const [id, k, x, y, o] of [['bw-wp', 'prop/woodpile', 17, 45, { wide: 2 }], ['bw-cb', 'prop/chopping-block', 21, 46, {}], ['bw-sa', 'prop/stump-axe', 16, 48, {}]]) if (LIB[k]) { place(id, k, x, y, Object.assign({ kind: 'info', msg: "An old woodcutter's corner. Someone used to split logs here." }, o)); }
   markR(14, 43, 10, 8);
-  if (LIB['tree/willow']) { place('bw-willow', 'tree/willow', pcx - prx - 2, pcy - 1, { kind: 'deco' }); markR(pcx - prx - 3, pcy - 2, 3, 3); }
+  // the pond's edge falls on a half tile, so the willow's trunk takes both
+  if (LIB['tree/willow']) { { const wx = pcx - prx - 2, wy = Math.floor(pcy - 1); place('bw-willow', 'tree/willow', wx, wy, { kind: 'deco', solid: [[Math.floor(wx), wy], [Math.ceil(wx), wy]] }); } markR(pcx - prx - 3, pcy - 2, 3, 3); }
   const R = rng(4417), nearPath = (x, y) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (tileCls(x + i, y + j) !== 2) return true; return false; };
   const kinds = [['tree/oak', .35], ['tree/pine', .3], ['tree/birch', .2], ['tree/maple', .15]].filter(([k]) => LIB[k]);
   let n = 0; for (let tries = 0; tries < 16000 && n < 440; tries++) {
@@ -4069,7 +4086,7 @@ function fbSpots(id) { // grazing tiles: open ground within 7 tiles of the door 
 function fbTileBad(x, y, self) {
   if (x < 1 || y < 1 || x >= MW - 1 || y >= MH - 1) return true;
   const c = tileCls(x, y); if (c === 0 || c === 4 || c === 6) return true;
-  const o = SOLID.get(x + ',' + y); if (o && o.id !== self) return true;
+  const o = SOLID.get(x + ',' + y); if ((o && o.id !== self) || firmAt(x, y)) return true;
   if (FENCE_AT.has(x + ',' + y) || PLOTS[x + '_' + y]?.t || ferryTile(x, y) !== null) return true;
   if ((AREAS.island?.exits || []).some(e => x >= e.x0 - 1 && x <= e.x1 + 1 && y >= e.y0 - 1 && y <= e.y1 + 1)) return true;
   if (Math.abs(x - DOOR_X) <= 1 && Math.abs(y - DOOR_Y) <= 1) return true;
@@ -4873,7 +4890,8 @@ function update(dt) {
   if ((vx || vy) && T0 > P.busy) {
     P.tasks = []; P.path = null; const l = Math.hypot(vx, vy); vx /= Math.max(1, l); vy /= Math.max(1, l);
     const nx = P.x + vx * speed * dt, ny = P.y + vy * speed * dt;
-    if (walkablePx(nx, P.y)) P.x = nx; if (walkablePx(P.x, ny)) P.y = ny;
+    const x0 = P.x, y0 = P.y; if (walkablePx(nx, P.y)) P.x = nx; if (walkablePx(P.x, ny)) P.y = ny;
+    if (P.x === x0 && P.y === y0) stepClear(speed * dt);
     if (Math.abs(vx) > Math.abs(vy)) P.dir = vx > 0 ? 2 : 1; else P.dir = vy > 0 ? 0 : 3; moved = true;
   } else if (P.path && P.path.length && T0 > P.busy) {
     const [tx, ty] = P.path[0]; const gx = (tx + .5) * T, gy = (ty + .5) * T + ferryDy(Math.round(tx), Math.round(ty)); const dx = gx - P.x, dy = gy - P.y, l = Math.hypot(dx, dy);
@@ -5015,7 +5033,7 @@ function useFront() {
   const [px, py] = ptile(); const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][P.dir]; const tx = px + d[0], ty = py + d[1];
   if (P.tool === 'fence') return doTask({ type: 'tile', tx, ty, fence: true });
   if (P.tool === 'path') return doTask({ type: 'tile', tx, ty, path: true });
-  const o = SOLID.get(tx + ',' + ty); let tg = null; if (o && (o.kind === 'house' || o.id === 'cottage')) return tapHouse(o);
+  const o = SOLID.get(tx + ',' + ty) || firmAt(tx, ty); let tg = null; if (o && (o.kind === 'house' || o.id === 'cottage')) return tapHouse(o);
   if (o && !o.fence && o.id !== 'cottage' && objState(o).present) tg = { type: 'obj', o };
   if (!tg) { const w = OBJ.find(o => !o.fence && o.solid.length === 0 && Math.floor(o.x / T) === tx && Math.floor((o.y - 2) / T) === ty && ['weed', 'flower', 'twig', 'shell'].includes(o.kind) && objState(o).present); if (w) tg = { type: 'obj', o: w }; }
   if (!tg) { const s = smartTile(); if (s) tg = { type: 'tile', tx: s[0], ty: s[1] }; }
