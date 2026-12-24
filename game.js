@@ -2974,18 +2974,31 @@ function travel(to, at) { // at = [tile x, y, facing] to land somewhere other th
 // leaf that swings inward (drawDoor). Going in: walk to the step, face the door, it opens, you walk into the dark and the screen
 // fades into the room. Rooms are areas too ('in-<object id>', built fresh on every visit by buildInterior), with a door mat to leave.
 // Placeholder room art is drawn in code until the interior sheets exist.
-const DOORS = { // door panel in the sprite, px: [x, y, w, h, arch radius of the top corners]
-  'building/cottage-repaired': [58, 90, 22, 35, 0], 'building/cottage-rundown': [50, 66, 19, 39, 0],
-  'building/lark-bakery': [21, 68, 17, 37, 8], 'building/lark-cottage-a': [49, 66, 15, 35, 0], 'building/lark-cottage-b': [50, 69, 15, 35, 0],
-  'building/lark-cottage-c': [49, 68, 17, 37, 0], 'building/lark-cottage-d': [49, 69, 17, 38, 0], 'building/lark-cottage-e': [48, 69, 18, 36, 0],
-  'building/lark-florist': [76, 84, 20, 37, 5], 'building/lark-hut': [64, 50, 17, 37, 0], 'building/lark-post': [25, 61, 17, 36, 3],
-  'building/lark-inn': [85, 101, 19, 38, 0], 'building/lark-shopfront': [54, 83, 23, 37, 0], 'building/lark-store': [24, 70, 17, 37, 0]
+const DOORS = { // the whole door in the sprite, px, right up to the frame's outline: [x, y, w, h, corners, front]
+  // corners: for the top rows, how many px [left, right] belong to the frame or arch. front: [x, y, w, h] boxes of things that stand in front of the door and stay put (leaves, scaffold)
+  'building/cottage-repaired': [60, 92, 20, 36], 'building/cottage-rundown': [50, 67, 20, 38, [[0, 3], [0, 3]]],
+  'building/lark-bakery': [22, 69, 18, 34, [[3, 4], [1, 2], [0, 1]]], 'building/lark-cottage-a': [48, 66, 19, 32, [[1, 0], [1, 0]]], 'building/lark-cottage-b': [50, 69, 17, 35],
+  'building/lark-cottage-c': [50, 68, 18, 36], 'building/lark-cottage-d': [48, 69, 18, 38], 'building/lark-cottage-e': [49, 69, 18, 36],
+  'building/lark-florist': [75, 82, 23, 40, [[13, 5], [2, 2], [1, 1]], [[92, 115, 3, 1], [92, 116, 4, 1], [92, 117, 5, 1], [92, 118, 6, 1], [94, 119, 4, 1], [95, 120, 3, 1], [96, 121, 2, 1]]], // the watering can's spout
+  'building/lark-hut': [63, 47, 20, 40, [17, 16, 15, 14, 13, 13, 12, 11, 9, 9, 7, 7, 6, 4, 4, 1, 1].map(l => [l, 0])], // the thatch hangs across the corner
+  'building/lark-post': [25, 61, 19, 38, [[4, 6], [0, 2], [0, 1]]],
+  'building/lark-inn': [85, 101, 22, 38], 'building/lark-shopfront': [54, 83, 24, 41], 'building/lark-store': [23, 70, 19, 37, [[5, 4], [2, 3], [1, 1]]]
 };
+const DOOR_RIGHT = new Set(['building/lark-store', 'building/lark-florist', 'building/lighthouse']); // handle on the left, so these hang on their right side
+const DOOR_PLAIN = new Set(['coast/cliff-mine', 'coast/mine-shut']); // a way in with no door to swing: the picture is left as it is
 const DOOR_LEAF = {}, DOORA = {}; // leaf canvases (and a darkened copy) per sprite; open/close animation per building
-const inDoor = (d, x, y) => { const [, , w, , r] = d; if (!r || y >= r) return true; const cx = x < r ? r - .5 : x >= w - r ? w - r - .5 : null; if (cx == null) return true; return (x - cx) ** 2 + (r - .5 - y) ** 2 <= r * r; };
+const inDoor = (d, x, y) => { const c = d[4] && d[4][y]; if (c && (x < c[0] || x >= d[2] - c[1])) return false; return !(d[5] && d[5].some(([a, b, w, h]) => x + d[0] >= a && x + d[0] < a + w && y + d[1] >= b && y + d[1] < b + h)); };
+const DOOR_RUNS = {}; // the door's shape as strips [x, y, w, h] inside its box, for clipping
+function doorRuns(k) {
+  if (DOOR_RUNS[k]) return DOOR_RUNS[k]; const d = DOORS[k], out = []; let last = [];
+  for (let y = 0; y < d[3]; y++) { const row = []; for (let x = 0; x < d[2]; x++) if (inDoor(d, x, y)) { const q = row[row.length - 1]; if (q && q[0] + q[2] === x) q[2]++; else row.push([x, y, 1, 1]); }
+    if (row.length === last.length && row.every((q, i) => q[0] === last[i][0] && q[2] === last[i][2])) last.forEach(q => q[3]++); else { out.push(...row); last = row; } }
+  return DOOR_RUNS[k] = out;
+}
+const doorPath = r => { for (const [x, y, w, h] of doorRuns(r.k)) ctx.rect(r.x + x, r.y + y, w, h); };
 function cutDoors() {
   for (const k in DOORS) {
-    const im = IMG[k]; if (!im || !im.getContext || DOOR_LEAF[k]) continue; const d = DOORS[k], [x0, y0, w, h] = d;
+    const im = IMG[k]; if (!im || !im.getContext || DOOR_LEAF[k] || DOOR_PLAIN.has(k)) continue; const d = DOORS[k], [x0, y0, w, h] = d;
     const g = im.getContext('2d'), id = g.getImageData(x0, y0, w, h), D = id.data, leaf = mk(w, h), lg = leaf.getContext('2d'), L = lg.createImageData(w, h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4; if (!inDoor(d, x, y)) continue;
@@ -3000,15 +3013,16 @@ function cutDoors() {
   }
 }
 function doorOpenness(oid, T0 = now()) { const a = DOORA[oid]; if (!a) return 0; const e = (T0 - a.t) / 260; return a.open ? Math.min(1, e) : Math.max(0, 1 - e); }
-function setDoor(oid, open, quiet) { if ((DOORA[oid]?.open || false) === open) return; DOORA[oid] = { t: now(), open }; if (!quiet) sfx('gate', open ? .5 : .35); }
+function setDoor(oid, open, quiet) { if ((DOORA[oid]?.open || false) === open) return; DOORA[oid] = { t: now(), open }; if (!quiet && !(OBJ_BY[oid] && DOOR_PLAIN.has(objState(OBJ_BY[oid]).k))) sfx('gate', open ? .5 : .35); }
 function doorRect(o, k = objState(o).k) { const im = IMG[k], d = DOORS[k]; if (!im || !d) return null; const sx = Math.round(o.x - im.width / 2), sy = Math.round(o.y - im.height + 1); return { x: sx + d[0], y: sy + d[1], w: d[2], h: d[3], k }; }
 function drawDoor(o, k) {
   const L = DOOR_LEAF[k], r = doorRect(o, k); if (!L || !r) return; const p = doorOpenness(o.id);
   if (p <= 0) { ctx.drawImage(L.leaf, r.x, r.y); return; }
-  // the leaf swings inward on its left hinge: seen from outside it narrows toward the hinge and falls into shadow
-  const lw = Math.max(2, Math.round(r.w * (1 - .8 * p))), a = ctx.globalAlpha;
-  ctx.drawImage(L.leaf, r.x, r.y, lw, r.h); ctx.globalAlpha = a * Math.min(1, p * 1.2); ctx.drawImage(L.dk, r.x, r.y, lw, r.h); ctx.globalAlpha = a;
-  ctx.fillStyle = 'rgba(20,10,12,.55)'; ctx.fillRect(r.x + lw, r.y, 1, r.h - 2);
+  // the leaf swings inward on its hinge: seen from outside it narrows toward the hinge and falls into shadow
+  const lw = Math.max(2, Math.round(r.w * (1 - .8 * p))), right = DOOR_RIGHT.has(k), x = right ? r.x + r.w - lw : r.x;
+  ctx.save(); ctx.beginPath(); doorPath(r); ctx.clip(); const a = ctx.globalAlpha;
+  ctx.drawImage(L.leaf, x, r.y, lw, r.h); ctx.globalAlpha = a * Math.min(1, p * 1.2); ctx.drawImage(L.dk, x, r.y, lw, r.h); ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(20,10,12,.55)'; ctx.fillRect(right ? x - 1 : x + lw, r.y, 1, r.h - 2); ctx.restore();
 }
 // ---- which doors lead where
 const ROOM_OF = { // building object id -> room recipe (anything not listed is locked with a message)
@@ -3115,7 +3129,7 @@ function doorDL(dl) {
   for (const e of dl) {
     if (e.who !== P) continue; const f = e.f; e.y = s.o.y + .5;
     e.f = () => {
-      const feet = P.y + 6; ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); if (feet > base) ctx.rect(r.x - 30, base, r.w + 60, 80); ctx.clip(); f();
+      const feet = P.y + 6; ctx.save(); ctx.beginPath(); doorPath(r); if (feet > base) ctx.rect(r.x - 30, base, r.w + 60, 80); ctx.clip(); f();
       const dk = clamp((base - feet) / 14, 0, 1) * .55; if (dk > 0) { ctx.fillStyle = `rgba(20,10,12,${dk})`; ctx.fillRect(r.x, r.y, r.w, r.h); }
       ctx.restore();
     };
@@ -4857,8 +4871,8 @@ function xmasPut(id, k, x, y, w, ok, msg) { if (!LIB[k]) return; const s = freeN
   cutDoors = function () {
     oldC(); const wr = IMG['xmas/wreath']; if (!xmasOn() || !wr) return;
     for (const k in DOOR_LEAF) {
-      const L = DOOR_LEAF[k]; if (L.wreath || k === 'coast/cliff-mine' || k === 'coast/mine-shut') continue; L.wreath = true; const w = L.leaf.width, s = Math.min(1, (w - 4) / wr.width), ww = Math.round(wr.width * s), wh = Math.round(wr.height * s);
-      for (const c of [L.leaf, L.dk]) { const g = c.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.drawImage(wr, Math.round((w - ww) / 2), 5, ww, wh); }
+      const L = DOOR_LEAF[k]; if (L.wreath) continue; L.wreath = true; const w = L.leaf.width, s = Math.min(1, (w - 4) / wr.width), ww = Math.round(wr.width * s), wh = Math.round(wr.height * s), wx = Math.round((w - ww) / 2); let wy = 0; while (wy < 20 && !(inDoor(DOORS[k], wx, wy) && inDoor(DOORS[k], wx + ww - 1, wy))) wy++; wy = Math.max(5, wy + 1);
+      for (const c of [L.leaf, L.dk]) { const g = c.getContext('2d'); g.globalCompositeOperation = 'source-atop'; g.drawImage(wr, wx, wy, ww, wh); }
     }
   };
 }
@@ -7123,12 +7137,15 @@ function repairArt() {
     const lx = W - 27; g.fillStyle = '#4a1c1a'; g.fillRect(lx - 1, 40, 5, H - 42); g.fillRect(lx + 10, 40, 5, H - 42); for (let y = 45; y < H - 4; y += 8) { g.fillStyle = '#4a1c1a'; g.fillRect(lx + 2, y - 1, 10, 4); g.fillStyle = '#e6a24c'; g.fillRect(lx + 2, y, 10, 2); } g.fillStyle = '#c8803c'; g.fillRect(lx, 41, 3, H - 44); g.fillRect(lx + 11, 41, 3, H - 44); g.fillStyle = '#eeb060'; g.fillRect(lx, 41, 1, H - 44); g.fillRect(lx + 11, 41, 1, H - 44);
     reg('building/cottage-work', c, rd); }
     // the woodland cottage before you mend it: the same bones, but mossy olive shingles, dark log walls and a plum door
-    const D = DOORS[rd]; reg('building/woodland-old', px(copy(rd), (r, gg, b, x, y) => { const L = (r * 3 + gg * 5 + b) / 9; if (x >= D[0] && x < D[0] + D[2] && y >= D[1] && r > gg * 1.5) return [L * 1.05 + 8, L * .5, L * .85 + 8]; if (gg > r * 1.05 && b > r * .8) return [L * .86, L * .92, L * .34]; if (r > gg * 1.45 && r > 90) return [L * 1.02 + 6, L * .66, L * .42]; return null; }), rd); }
+    const D = DOORS[rd]; reg('building/woodland-old', px(copy(rd), (r, gg, b, x, y) => { const L = (r * 3 + gg * 5 + b) / 9; if (x >= D[0] && x < D[0] + D[2] && y >= D[1] && y < D[1] + D[3] && r > gg * 1.5) return [L * 1.05 + 8, L * .5, L * .85 + 8]; if (gg > r * 1.05 && b > r * .8) return [L * .86, L * .92, L * .34]; if (r > gg * 1.45 && r > 90) return [L * 1.02 + 6, L * .66, L * .42]; return null; }), rd); }
   const mn = 'coast/cliff-mine'; if (IMG[mn]) { const c = copy(mn), g = c.getContext('2d'), bo = IMG['site/mine-planks']; if (bo) g.drawImage(bo, 0, 0); else for (const [y, s] of [[31, 1], [39, -1], [47, 1]]) { for (let i = 0; i < 31; i++) { const yy = y + Math.round(i * .1 * s); g.fillStyle = '#4a1c1a'; g.fillRect(18 + i, yy - 1, 1, 7); g.fillStyle = i % 11 === 5 ? '#a8642e' : '#cf8a42'; g.fillRect(18 + i, yy, 1, 5); g.fillStyle = '#efb468'; g.fillRect(18 + i, yy, 1, 1); } g.fillStyle = '#5a5a68'; g.fillRect(20, y + 2, 1, 1); g.fillRect(46, y + 2 + 3 * s, 1, 1); } reg('coast/mine-shut', c, mn); DOORS['coast/mine-shut'] = DOORS[mn]; }
   const so = 'building/shop-open'; if (IMG[so]) { const c = IMG[so], g = c.getContext('2d'), [x, y, w, h] = DOORS[so], R = (a, b, ww, hh, col) => { g.fillStyle = col; g.fillRect(x + a, y + b, ww, hh); }; // the sheet drew the door standing open: the game swings its own
     R(0, 0, w, h, '#27343c'); R(1, 1, w - 2, h - 2, '#4f8288'); R(1, 1, 1, h - 2, '#7fb0b0'); R(1, 1, w - 2, 1, '#7fb0b0'); R(w - 2, 1, 1, h - 2, '#35606a'); R(4, 4, w - 8, 17, '#27343c'); R(5, 5, w - 10, 15, '#f2c070'); R(5, 5, w - 10, 5, '#ffe0a0'); R(Math.floor(w / 2) - 1, 5, 2, 15, '#4f8288'); R(5, 12, w - 10, 1, '#4f8288'); R(4, 25, w - 8, 10, '#3d6c74'); R(5, 26, w - 10, 8, '#5a9094'); R(5, 26, w - 10, 1, '#7fb0b0'); R(w - 5, 22, 2, 2, '#ffd56a'); R(6, 7, 3, 1, '#fff6d8'); }
 }
-Object.assign(DOORS, { 'building/cottage-work': LIB['building/cottage-work'] ? [56, 66, 19, 39, 0] : DOORS['building/cottage-rundown'], 'building/woodland-old': DOORS['building/cottage-rundown'], 'building/woodland': [52, 61, 23, 36, 6], 'building/woodland-work': [51, 61, 23, 36, 6], 'building/shop-open': [55, 89, 25, 39, 0], 'building/shop-work': [53, 89, 25, 39, 0], 'building/lighthouse': [24, 96, 16, 20, 6], 'coast/cliff-mine': [21, 29, 27, 26, 0] });
+Object.assign(DOORS, { 'building/cottage-work': LIB['building/cottage-work'] ? [56, 67, 20, 38, [[0, 3], [0, 2]]] : DOORS['building/cottage-rundown'], 'building/woodland-old': DOORS['building/cottage-rundown'], 'building/woodland': [53, 63, 21, 34, [[5, 3], [4, 3], [2, 2], [1, 1], [1, 1], [1, 0]]],
+  'building/woodland-work': [54, 65, 19, 32, [[4, 6], [3, 4], [2, 3], [2, 2], [1, 2], [0, 1], [0, 1], [0, 1], [0, 1]], [[54, 90, 1, 6], [71, 90, 2, 6]]], 'building/shop-open': [55, 89, 25, 39],
+  'building/shop-work': [56, 88, 19, 41, null, [[56, 113, 19, 5], [56, 118, 1, 2]]], 'building/lighthouse': [24, 96, 16, 20, [[3, 3], [2, 1], [1, 1], [1, 0]]],
+  'coast/cliff-mine': [21, 29, 27, 26, [[6, 5], [5, 4], [4, 3], [3, 2], [2, 1], [1, 0]]] });
 Object.assign(CHIMNEY, { 'building/woodland': [[23, 3]], 'building/shop-open': [[31, 1]] });
 Object.assign(WINDOWS, { woodland: [[24, 65, 14, 13], [87, 67, 7, 10]], 'shop-open': [[59, 39, 15, 11], [19, 90, 31, 24], [85, 90, 28, 24]] });
 // ---- small lettering for painted signs: 3 by 5 pixels a letter
