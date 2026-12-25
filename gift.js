@@ -4,6 +4,7 @@
 (function () {
   const isDay = () => { const d = new Date(); return d.getFullYear() === 2026 && d.getMonth() === 11 && d.getDate() === 25; };
   if (!isDay()) return;
+  try { if (sessionStorage.getItem('isl-menu')) return; } catch (e) { } // coming back to the menu from the game: already unwrapped
   // Typing the island code reloads the page with a longer address. That is still the same visit, so don't wrap it again.
   const SEEN = 'isl-gift-2026';
   try { const s = sessionStorage.getItem(SEEN); if (s !== null && s !== location.search) { sessionStorage.setItem(SEEN, location.search); return; } } catch (e) { }
