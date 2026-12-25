@@ -1879,7 +1879,7 @@ What you remember of past chats with them both (oldest first):
 ${mem}
 Recently on the island: ${islandNews()}.
 ${shopNews()}${askPrompt(v)}
-Write only ${v.name}'s next spoken line: 1 to 3 short sentences, at most 40 words, warm and in character, British English, plain text. No emojis, no stage directions, no quotation marks, no name prefix. Never mention being an AI or a game. Keep it gentle and fine for everyone. Be more familiar the more hearts you have. Now and then mention your own life, the village or the other villagers, or pick up on something you remember.`;
+Write only ${v.name}'s next spoken line: 1 to 3 short sentences, at most 40 words, warm and in character, ${window.ISL_I18N && ISL_I18N.lang === 'it' ? 'in natural everyday Italian ("tu" for one person, "voi" for the couple; keep names and places as they are; past chats above may be in English or Italian)' : 'British English (past chats above may be in Italian)'}, plain text. No emojis, no stage directions, no quotation marks, no name prefix. Never mention being an AI or a game. Keep it gentle and fine for everyone. Be more familiar the more hearts you have. Now and then mention your own life, the village or the other villagers, or pick up on something you remember.`;
 }
 function shopNews() {
   const s = shopNow(), out = s.slots.filter(Boolean).map(x => `${x.n} ${ITEMS[x.k][1].toLowerCase()}${x.n > 1 ? 's' : ''}`).join(', '), total = Object.values(s.sold).reduce((a, b) => a + b, 0);
@@ -3877,11 +3877,12 @@ function drawJobArrow(T0) {
   const rows = ['..xxx..', '..xox..', '..xox..', 'xxxoxxx', '.xooox.', '..xox..', '...x...'];
   for (let r = 0; r < rows.length; r++) for (let c = 0; c < 7; c++) { const ch = rows[r][c]; if (ch === '.') continue; ctx.fillStyle = ch === 'o' ? '#ffe9a8' : '#5a2416'; ctx.fillRect(x + c, y + r, 1, 1); }
 }
+const shown = el => window.ISL_I18N ? ISL_I18N.read(el) : el.textContent; // the English the game wrote there, whatever language is on screen (i18n.js)
 function renderJob() {
   const el = $('#job'); if (!el) return; const j = jobNext();
   if (!j) { el.hidden = true; return; } el.hidden = false;
   const txt = j.text + (j.n > 1 ? ` (${jobCount(j)}/${j.n})` : '');
-  if (el.textContent !== txt) el.textContent = txt;
+  if (shown(el) !== txt) el.textContent = txt;
 }
 let jobsRedraw = null;
 function openJobs() {
@@ -5270,7 +5271,7 @@ let hintT = 0; function hint(s) { const h = $('#hint'); h.textContent = s; clear
 $('#bar').addEventListener('click', e => { const b = e.target.closest('.slot[data-i]'); if (b) barSlot(+b.dataset.i); });
 function socialUI() {
   const nr = near(); $('#br').classList.toggle('near', !!(nr || holding())); $('#hugBtn').hidden = !nr; $('#pushBtn').hidden = !nr; $('#holdBtn').hidden = !(nr || holding() || P.hold);
-  const hb = $('#holdBtn span'); const txt = holding() ? 'Let go' : (PART && PART.hold === myPeer && !P.hold) ? 'Take their hand' : P.hold ? 'Waiting...' : 'Hold hands'; if (hb.textContent !== txt) { hb.textContent = txt; $('#holdBtn').setAttribute('aria-label', txt); $('#holdBtn').title = txt; }
+  const hb = $('#holdBtn span'); const txt = holding() ? 'Let go' : (PART && PART.hold === myPeer && !P.hold) ? 'Take their hand' : P.hold ? 'Waiting...' : 'Hold hands'; if (shown(hb) !== txt) { hb.textContent = txt; $('#holdBtn').setAttribute('aria-label', txt); $('#holdBtn').title = txt; }
   if (P.hold && (!PART || (!near() && !holding()))) P.hold = null;
 }
 // No full screen button where the game already fills the screen: opened from an iPhone/iPad Home Screen, or installed on Android.
@@ -5340,7 +5341,7 @@ const labels = {};
 function positionLabels() {
   const want = []; // Oliver (Dec 8): no floating name labels over characters
   for (const k in labels) if (!want.find(w => w[0] === k)) { labels[k].remove(); delete labels[k]; }
-  for (const [k, txt, x, y] of want) { let el = labels[k]; if (!el) { el = labels[k] = document.createElement('div'); el.className = 'label'; document.body.appendChild(el); } if (el.textContent !== txt) el.textContent = txt; el.style.left = ((x - camX) * Z / dpr) + 'px'; el.style.top = ((y - 28 - camY) * Z / dpr) + 'px'; }
+  for (const [k, txt, x, y] of want) { let el = labels[k]; if (!el) { el = labels[k] = document.createElement('div'); el.className = 'label'; document.body.appendChild(el); } if (shown(el) !== txt) el.textContent = txt; el.style.left = ((x - camX) * Z / dpr) + 'px'; el.style.top = ((y - 28 - camY) * Z / dpr) + 'px'; }
 }
 
 // ============================================================ modals
@@ -5418,41 +5419,69 @@ $('#pocketBtn').onclick = openPocket;
 $('#menuBtn').onclick = openMenu;
 function openMenu() {
   modal('Menu', `<h3>Map</h3><p><button class="btn" onclick="openMap()">Open the map</button></p>
-  <h3>Play on another phone</h3><p>${inviteHtml()}</p><p><button class="btn ghost" id="copyCode">Copy the ${onSite() ? 'link' : 'code'}</button></p>
   <h3>Scrapbook</h3><p><button class="btn" onclick="openBook()">Open our scrapbook</button> <button class="btn ghost" onclick="closeModal();snapMoment('snap')">Take a photo</button></p>
-  <h3>Villagers</h3>${villagersHtml()}
-  <h3>You</h3><p><button class="btn ghost" id="editMe">Change name and look</button></p>
-  <h3>Controls</h3><div class="chips">${[['tap', 'Tap to walk'], ['joy', 'Joystick']].map(([v, l]) => `<button class="chip${settings.controls === v ? ' sel' : ''}" data-ctl="${v}">${l}</button>`).join('')}</div>
-  ${clockChips()}
   ${wxInfo()}
-  <h3>View</h3><div class="chips"><button class="chip" data-zm="1">Zoom in</button><button class="chip" data-zm="-1">Zoom out</button>${APP_FULL ? '' : `<button class="chip" data-zm="full">${fullLabel()}</button>`}</div><p class="small">${MOUSE ? 'The mouse wheel or the + and - keys zoom too.' : 'You can also pinch with two fingers to zoom.'}</p>
-  <h3>Play as</h3><div class="chips">${[['M', 'Man'], ['F', 'Woman']].map(([v, l]) => `<button class="chip${normLook(ME.look).sex === v ? ' sel' : ''}" data-sex="${v}">${l}</button>`).join('')}</div>
-  <h3>Sound</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${(settings.sound !== false) === v ? ' sel' : ''}" data-snd="${v}">${l}</button>`).join('')}</div>
-  <h3>Music</h3><div class="chips">${[['off', 'Off'], ['quiet', 'Quiet'], ['on', 'On']].map(([v, l]) => `<button class="chip${(settings.music || 'on') === v ? ' sel' : ''}" data-mus="${v}">${l}</button>`).join('')}</div>
-  <h3>Nature sounds</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${(settings.amb !== false) === v ? ' sel' : ''}" data-amb="${v}">${l}</button>`).join('')}</div><p class="small">Birds, the sea, wind and crickets at night. Music plays now and then, like a farm game, with quiet gaps between tunes.</p>
   <h3>How to play</h3><p><button class="btn ghost" id="menuHow">How to play, tour and arrival</button></p>
-  <h3>On your phone</h3><p><button class="btn ghost" id="homeHelp">Put it on your Home Screen</button></p>
-  <h3>Island</h3><p><button class="btn ghost" id="leave">Leave this island on this device</button></p>
-  <p class="small">${db && db.local ? 'Playing offline: progress is saved on this device only.' : 'Saved online and shared with your partner.'} ${ROOM ? 'Live connection on.' : 'Live view unavailable here.'}</p>`, 'menu');
+  <h3>You</h3><p><button class="btn ghost" id="editMe">Change name and look</button></p>
+  <h3>Play on another phone</h3><p>${inviteHtml()}</p><p><button class="btn ghost" id="copyCode">Copy the ${onSite() ? 'link' : 'code'}</button></p>
+  <h3>Villagers</h3>${villagersHtml()}
+  <h3>Your save</h3><p class="small">${saveLine()}</p><p><button class="btn" id="toMenu">Return to menu</button></p>
+  ${window.ISL_I18N ? `<h3>Language</h3>${ISL_I18N.switchHtml()}<p class="small">Only changes this device. Your partner can pick their own.</p>` : ''}
+  ${soundChips()}
+  ${MOUSE && settings.controls !== 'joy' ? '' : `<h3>Controls</h3><div class="chips">${[['tap', 'Tap to walk'], ['joy', 'Joystick']].map(([v, l]) => `<button class="chip${settings.controls === v ? ' sel' : ''}" data-ctl="${v}">${l}</button>`).join('')}</div>`}
+  <h3>View</h3><div class="chips"><button class="chip" data-zm="1">Zoom in</button><button class="chip" data-zm="-1">Zoom out</button>${APP_FULL ? '' : `<button class="chip" data-zm="full">${fullLabel()}</button>`}</div><p class="small">${MOUSE ? 'The mouse wheel or the + and - keys zoom too.' : 'You can also pinch with two fingers to zoom.'}</p>
+  ${clockChips()}
+  ${nudgeChips()}
+  ${APP_FULL ? '' : '<h3>On your phone</h3><p><button class="btn ghost" id="homeHelp">Put it on your Home Screen</button></p>'}
+  ${onSite() ? '<h3>Log out</h3><p class="small">For when this device is set to the wrong player, or isn\'t yours. Your islands stay saved.</p><p><button class="btn ghost" id="logOut">Log out on this device</button></p>' : db && !db.local ? '<h3>Switch island</h3><p class="small">Go back to the first screen to join a different island. This one stays saved.</p><p><button class="btn ghost" id="leave">Switch island</button></p>' : ''}`, 'menu');
   $('#copyCode').onclick = () => { navigator.clipboard?.writeText(onSite() ? siteLink() : fmtCode(CODE)).then(() => toast(onSite() ? 'Link copied' : 'Code copied'), () => toast('Copy not allowed, read it out instead')); };
   $('#menuHow').onclick = () => howToPlay(); $('#editMe').onclick = () => openCreator(false);
-  tabify($('#mBody'), [['island', 'Island', ['Map', 'Scrapbook', 'Play on another phone', 'How to play', 'On your phone', 'Island']], ['people', 'People', ['Villagers', 'You', 'Play as']], ['settings', 'Settings', ['Controls', 'View', 'Time of day', 'Weather', 'Sound', 'Music', 'Nature sounds']]], () => menuTab, t => { menuTab = t; });
+  tabify($('#mBody'), [['island', 'Island', ['Map', 'Scrapbook', 'Weather', 'How to play']], ['people', 'People', ['You', 'Play on another phone', 'Villagers']], ['settings', 'Settings', ['Your save', 'Language', 'Sound', 'Music', 'Nature sounds', 'Controls', 'View', 'Time of day', 'Notifications', 'On your phone', 'Log out', 'Switch island']]], () => menuTab, t => { menuTab = t; });
   $('#mBody').onclick = e => { // assigned, not added: the menu redraws itself, and added listeners would pile up
     const c = e.target.closest('[data-ctl]'); if (c) { settings.controls = c.dataset.ctl; saveSettings(); applyControls(); openMenu(); }
     const zm = e.target.closest('[data-zm]'); if (zm) { if (zm.dataset.zm === 'full') { closeModal(); goFull(); } else zoomBy(+zm.dataset.zm); return; }
-    const sx = e.target.closest('[data-sex]'); if (sx) { if (normLook(ME.look).sex !== sx.dataset.sex) { ME.look = { ...(sx.dataset.sex === 'F' ? PARTNER_LOOK : DEFAULT_LOOK) }; saveMe(); saveMember(); } openMenu(); return; }
+    const nu = e.target.closest('[data-nudge]'); if (nu) { nudgeSet(nu.dataset.nudge === 'true'); return; }
     const mu = e.target.closest('[data-mus]'); if (mu) { settings.music = mu.dataset.mus; saveSettings(); if (settings.music !== 'off' && SND && !SND.song) SND.nextSong = 0; openMenu(); return; }
     const am = e.target.closest('[data-amb]'); if (am) { settings.amb = am.dataset.amb === 'true'; saveSettings(); openMenu(); return; }
     const sn = e.target.closest('[data-snd]'); if (sn) { settings.sound = sn.dataset.snd === 'true'; saveSettings(); if (settings.sound) { audioOn(); sfx('pickup'); } openMenu(); return; }
     const tm = e.target.closest('[data-time]'); if (tm) { setClock(tm.dataset.time); openMenu(); }
   };
-  $('#homeHelp').onclick = () => modal('Put it on your Home Screen', `<p>Then it opens like an app, full screen, in one tap.</p>
+  $('#toMenu').onclick = toMenu; if ($('#logOut')) $('#logOut').onclick = askLogOut;
+  if ($('#homeHelp')) $('#homeHelp').onclick = () => modal('Put it on your Home Screen', `<p>Then it opens like an app, full screen, in one tap.</p>
     <h3>iPhone</h3><p>Open the game link in <b>Safari</b>. Tap the <b>Share</b> button (the square with an arrow), scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</p>
     <h3>Android</h3><p>Open the game link in <b>Chrome</b>. Tap the <b>three dots</b> at the top right, then <b>Add to Home screen</b> (or <b>Install app</b>), then <b>Add</b>.</p>
     <p class="small">Turn your phone sideways to play.</p>`, 'help');
-  $('#leave').onclick = () => { try { localStorage.removeItem('isl-code'); } catch (e) { } if (ME.uid && db) W('me', () => db.doc('data/users/' + ME.uid + '/me').set({ code: null, name: ME.name, look: ME.look })).then(() => location.reload()); else location.reload(); };
+  if ($('#leave')) $('#leave').onclick = () => { try { localStorage.removeItem('isl-code'); } catch (e) { } if (ME.uid && db) W('me', () => db.doc('data/users/' + ME.uid + '/me').set({ code: null, name: ME.name, look: ME.look })).then(() => location.reload()); else location.reload(); };
 }
 let menuTab = 'island';
+// Sound is the main switch, so music and nature only show while it is on
+const soundChips = () => `<h3>Sound</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${(settings.sound !== false) === v ? ' sel' : ''}" data-snd="${v}">${l}</button>`).join('')}</div>${settings.sound === false ? '' : `<h3>Music</h3><div class="chips">${[['off', 'Off'], ['quiet', 'Quiet'], ['on', 'On']].map(([v, l]) => `<button class="chip${(settings.music || 'on') === v ? ' sel' : ''}" data-mus="${v}">${l}</button>`).join('')}</div><p class="small">Tunes play now and then, with quiet gaps in between.</p>
+  <h3>Nature sounds</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${(settings.amb !== false) === v ? ' sel' : ''}" data-amb="${v}">${l}</button>`).join('')}</div><p class="small">Birds, the sea, wind and crickets at night.</p>`}`;
+const saveLine = () => db && db.local ? 'The island saves by itself, on this device only.' : `The island saves by itself, online, and is shared with your partner.${ROOM ? '' : ' You are not connected live right now, so you may not see each other walking about.'}`;
+// notifications (site only): the nudges home.js sends when a present, letter or list item arrives
+const nudgeChips = () => { const N = window.islNudge; if (!onSite() || !N || !N.can()) return ''; const on = N.on(); return `<h3>Notifications</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${on === v ? ' sel' : ''}" data-nudge="${v}">${l}</button>`).join('')}</div><p class="small">A nudge on this device when your partner leaves you a present, writes, adds to your list or arrives on the island.</p>`; };
+async function nudgeSet(on) { let r; try { r = await window.islNudge.set(on); } catch (e) { r = 'error'; } if (on && r !== 'granted') toast(r === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings first' : 'Could not turn notifications on. Try again in a moment'); if (openPanel === 'menu') openMenu(); }
+// ---- back to the menu and logging out (Dec 25). Both reload the page, which is the one clean way to stop the island, the live
+// connection and voice chat. Everything still waiting to be saved is written first, so nothing is lost.
+async function settleSaves(ms, online) { // true once it is safe to go. online = it must have reached the shared save, not just this device
+  const end = now() + ms; flushSaves(); saveMember();
+  await Promise.race([Promise.all(Object.values(wq)), new Promise(r => setTimeout(r, ms))]);
+  if (db && db.settle) return db.settle(Math.max(300, end - now()), online);
+  return !WLATER.length;
+}
+let going = false;
+async function toMenu() {
+  if (going) return; going = true; const b = $('#toMenu'); if (b) { b.disabled = true; b.textContent = 'Saving...'; }
+  const ok = await settleSaves(2500); going = false;
+  if (!ok) { if (openPanel === 'menu') openMenu(); return toast('Still saving your last changes. Try again in a moment'); }
+  try { sessionStorage.setItem('isl-menu', '1'); } catch (e) { } location.reload();
+}
+function askLogOut() {
+  modal('Log out?', `<p>Your islands stay saved online. To play here again, type your 6-digit code and tap your name.</p><button class="btn" id="outGo" style="width:100%">Log out</button><button class="btn ghost" id="outNo" style="width:100%;margin-top:6px">Stay</button>`, 'logout');
+  $('#outNo').onclick = () => { menuTab = 'settings'; openMenu(); };
+  $('#outGo').onclick = async () => { if (going) return; going = true; $('#outGo').disabled = true; $('#outGo').textContent = 'Saving...'; const ok = await settleSaves(6000, true); going = false;
+    if (!ok) { toast('Not everything is saved online yet. Check your internet and try again'); if (openPanel === 'logout') askLogOut(); return; } window.islLogOut(); };
+}
 // split a panel body into tabs by its h3 headings: groups = [[id, label, [heading texts]]]
 function tabify(body, groups, cur, set) {
   const kids = [...body.children], box = {}; let g = groups[0][0];
@@ -5510,17 +5539,17 @@ const newCode = () => Array.from({ length: 6 }, () => ABC[Math.floor(Math.random
 const fmtCode = c => c ? c.slice(0, 3) + '-' + c.slice(3) : '';
 const onSite = () => !!(db && db.home);
 const siteLink = () => location.origin + location.pathname; // the plain link: never the ?k= address, which holds the key to the save
-const inviteHtml = () => onSite() ? `Your partner opens <b>${esc(location.host)}</b> on their phone, types the same 6-digit code you use and taps their name. If they land on a different island, they tap <b>Islands</b> on the home screen and join this one.` : `Your partner opens this same page, taps "Join with a code" and types <b>${esc(fmtCode(CODE))}</b>.`;
+const inviteHtml = () => onSite() ? `Your partner opens <b>${esc(location.host)}</b> on their phone, types the same 6-digit code you use and taps their name. If they land on a different island, they tap <b>Saved islands</b> on the home screen and pick this one.` : `Your partner opens this same page, taps "Join with a code" and types <b>${esc(fmtCode(CODE))}</b>.`;
 const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 function showTitle(msg) {
   const t = $('#title'); t.hidden = false;
   splashDone(); t.classList.remove('home'); if (!$('#titleBox') || $('#title .logo')) t.innerHTML = '<div class="panel" id="titleBox"></div>';
-  $('#titleBox').innerHTML = `<div class="logo"><img src="ui/logo.svg" alt="Our Little Island" width="350" height="178"></div><p>A cosy island for two. One of you starts the island, the other joins it.</p>${msg ? `<p class="small">${esc(msg)}</p>` : ''}
-  <button class="btn" id="newIsl">Start a new island</button>${onSite() ? '<button class="btn alt" id="islMgr">Join an island</button>' : '<button class="btn alt" id="joinIsl">Join with a code</button>'}${APP_FULL ? '' : `<button class="btn ghost" id="homeFull">${fullLabel()}</button>`}
+  $('#titleBox').innerHTML = `<div class="logo"><img src="ui/logo.svg" alt="Our Little Island" width="350" height="178"></div><p id="titleMsg">${onSite() ? 'Pick up where you left off, or start afresh.' : 'A cosy island for two. One of you starts the island, the other joins it.'}</p>${msg ? `<p class="small">${esc(msg)}</p>` : ''}
+  ${onSite() ? '<button class="btn" id="islMgr">Saved islands</button><button class="btn ghost" id="newIsl">Start a new island</button>' : '<button class="btn" id="newIsl">Start a new island</button><button class="btn alt" id="joinIsl">Join with a code</button>'}${APP_FULL ? '' : `<button class="btn ghost" id="homeFull">${fullLabel()}</button>`}
   <div id="joinBox" hidden><input type="text" id="codeIn" placeholder="ABC-123" maxlength="7" autocapitalize="characters" style="text-align:center;font-size:22px;letter-spacing:3px;margin:6px 0"><button class="btn" id="joinGo">Join island</button></div>
   <p class="small">${db && db.local ? 'Offline mode: saves on this device only.' : ''}</p>`;
   $('#newIsl').onclick = async () => { const code = newCode(); await db.doc('worlds/' + code).set({ created: now(), speed: 1, members: {} }); enterWorld(code, true); };
-  if (!APP_FULL) $('#homeFull').onclick = goFull; if (onSite()) { $('#islMgr').onclick = () => window.islIslands(); return; }
+  if (!APP_FULL) $('#homeFull').onclick = goFull; if (onSite()) { $('#islMgr').onclick = () => window.islIslands(); window.islCount().then(n => { if (n || !$('#islMgr')) return; $('#islMgr').remove(); $('#newIsl').classList.remove('ghost'); $('#titleMsg').textContent = 'A cosy island for two. Start yours, and your partner can join you.'; }, () => { }); return; }
   $('#joinIsl').onclick = () => { $('#joinBox').hidden = false; $('#codeIn').focus(); };
   $('#joinGo').onclick = async () => { const code = cleanCode($('#codeIn').value); if (code.length !== 6) return toast('Codes have 6 letters and numbers'); const s = await db.doc('worlds/' + code).get(); if (!s.exists) return toast('No island with that code yet'); enterWorld(code, true); };
 }
@@ -5530,19 +5559,21 @@ function showTitle(msg) {
 function showHome() {
   const t = $('#title'); t.hidden = false; t.classList.add('home'); $('#hud').hidden = true;
   const draw = () => { if (STARTED || t.hidden) return; const other = Object.entries((WORLD && WORLD.members) || {}).filter(([id]) => id !== ME.uid).map(([, m]) => m).sort((a, b) => (b.seen || 0) - (a.seen || 0))[0];
+    const fid = t.contains(document.activeElement) && document.activeElement.id; // a redraw keeps the keyboard's place
     const on = other && now() - (other.seen || 0) < 2.5 * 60000, ago = other && other.seen ? fmtLeft(now() - other.seen) : '';
     t.innerHTML = `<div class="logo"><img src="ui/logo.svg" alt="Our Little Island" width="350" height="178"><i>a cosy island for two</i></div><div class="panel" id="titleBox">
       <p class="who">Welcome back, <b>${esc(ME.name || 'you')}</b>.<br>${other ? `<span class="dot${on ? ' on' : ''}"></span>${esc(other.name || 'Your partner')} ${on ? 'is on the island now' : ago ? 'was here ' + ago + ' ago' : 'has joined'}` : `<span class="dot"></span>Waiting for your partner to join`}</p>
-      <button class="btn big" id="homePlay">Play</button>
+      <button class="btn big" id="homePlay">${ME.name === 'You' || !firstAway ? 'Play' : 'Continue'}</button>
+      ${onSite() ? '<button class="btn alt" id="islMgr">Saved islands</button>' : ''}
       <div class="row2"><button class="btn ghost" id="homeHelp">How to play</button><button class="btn ghost" id="homeSound">Sound: ${settings.sound === false ? 'off' : 'on'}</button></div>
-      <div class="row2" id="homeRow">${APP_FULL ? '' : `<button class="btn ghost" id="homeFull">${fullLabel()}</button>`}</div></div><p class="turn">Turn your phone sideways for the best view</p>`;
+      ${APP_FULL ? '' : `<div class="row2" id="homeRow"><button class="btn ghost" id="homeFull">${fullLabel()}</button></div>`}</div><p class="turn">Turn your phone sideways for the best view</p>`;
     if (!APP_FULL) $('#homeFull').onclick = goFull;
-    $('#homePlay').onclick = homePlay; $('#homeHelp').onclick = howToPlay;
+    $('#homePlay').onclick = homePlay; $('#homeHelp').onclick = howToPlay; if ($('#islMgr')) $('#islMgr').onclick = () => window.islIslands(); if (fid && $('#' + fid)) $('#' + fid).focus({ preventScroll: true });
     $('#homeSound').onclick = () => { settings.sound = settings.sound === false; saveSettings(); if (settings.sound !== false) { audioOn(); sfx('chime'); } draw(); }; };
   draw(); const iv = setInterval(() => { if (STARTED || t.hidden) return clearInterval(iv); draw(); }, 20000);
 }
 function homePlay() { const t = $('#title'); if (t.hidden) return; t.hidden = true; t.classList.remove('home'); audioOn(); sfx('chime'); beginPlay(); }
-addEventListener('keydown', e => { if (!STARTED && (e.key === 'Enter' || e.key === ' ') && $('#title').classList.contains('home') && !$('#title').hidden && !$('#modal').classList.contains('on')) { e.preventDefault(); homePlay(); } });
+addEventListener('keydown', e => { if (!STARTED && (e.key === 'Enter' || e.key === ' ') && !document.getElementById('islPanel') && !(e.target.closest && e.target.closest('button:not(#homePlay)')) && $('#title').classList.contains('home') && !$('#title').hidden && !$('#modal').classList.contains('on')) { e.preventDefault(); homePlay(); } });
 function howToPlay() {
   modal('How to play', `<ul class="jobs">
     <li><span>&middot;</span><div><b>Move</b> Tap where you want to go, or drag for a joystick (Menu, Controls). On a computer: WASD or the arrow keys, and click to walk.</div></li>
@@ -5559,7 +5590,7 @@ async function enterWorld(code, fresh) {
   CODE = code; try { localStorage.setItem('isl-code', code); } catch (e) { }
   $('#title').hidden = true;
   const ws = await db.doc(wpath()).get();
-  if (!ws.exists) { try { localStorage.removeItem('isl-code'); } catch (e) { } return showTitle('That island could not be found.'); }
+  if (!ws.exists) { try { localStorage.removeItem('isl-code'); } catch (e) { } return showTitle(onSite() ? 'The last island on this device is no longer there.' : 'That island could not be found.'); }
   WORLD = ws.data(); setSpeed(WORLD.speed);
   const mine = WORLD.members && WORLD.members[ME.uid]; firstAway = mine ? (mine.seen || 0) : 0;
   saveMe();

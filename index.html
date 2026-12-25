@@ -393,6 +393,7 @@ div.bslot{cursor:default;opacity:.7}
 @media (min-width:351px) and (max-width:400px){#bar .slot{width:31px;height:31px}#bar .slot img{width:23px;height:23px}}
 @media (min-width:320px) and (max-width:350px){#bar .slot{width:27px;height:27px}#bar .slot img{width:21px;height:21px}}
 </style>
+<script src="i18n-it.js?v=20261225-ad6f8e9e"></script><script src="i18n.js?v=20261225-ad6f8e9e"></script><!-- first, so nothing flashes up in English -->
 </head>
 <body>
 <div id="splash" role="status" aria-live="polite"><img class="art" src="ui/splash.png" alt=""><div class="shade"></div>
@@ -405,7 +406,7 @@ window.splashP = function (p, msg) { var f = document.getElementById('splashFill
 window.splashDone = function () { var s = document.getElementById('splash'); if (!s || s.classList.contains('done')) return; splashP(1); setTimeout(function () { s.classList.add('done'); setTimeout(function () { s.remove(); }, 700); }, 250); };
 setTimeout(function () { window.splashDone(); }, 30000); /* never leave the splash up if something hangs */
 </script>
-<script src="gift.js?v=20261225-c0531353"></script><!-- 25 December 2026 only -->
+<script src="gift.js?v=20261225-ad6f8e9e"></script><!-- 25 December 2026 only -->
 <canvas id="game" aria-label="The island"></canvas>
 <div id="fade"></div>
 <div id="hud" hidden>
@@ -436,12 +437,21 @@ setTimeout(function () { window.splashDone(); }, 30000); /* never leave the spla
   <div id="joy"><i></i></div>
 </div>
 <div id="modal" role="dialog" aria-modal="true"><div id="sheet" class="panel"><h2><span id="mTitle"></span><button class="x" id="mClose" aria-label="Close">Close</button></h2><div class="body" id="mBody"></div></div></div>
+<style>
+:lang(it) #hugBtn{padding-left:3px;padding-right:3px;letter-spacing:-.6px;font-size:12px}/* the longest word in that menu */
+#langPick{display:none;position:fixed;top:max(var(--ey),env(safe-area-inset-top));left:max(var(--ex),env(safe-area-inset-left));z-index:5}
+body:has(#title:not([hidden])) #langPick,body:has(#instPanel) #langPick{display:block}
+body:has(#instPanel) #langPick{z-index:100000}
+#langPick .chips{margin:0;gap:2px}#langPick .chip{min-height:40px;padding:2px 10px}
+@media (orientation:portrait) and (max-height:640px){.title.home .logo i{display:none}.title.home .logo img{width:210px}.title.home{padding-top:60px}#instPanel{padding-top:60px!important;align-items:flex-start!important}}
+@media (orientation:landscape) and (max-height:460px){body:not(:has(#title.home)) #langPick .chips,body:has(#instPanel) #langPick .chips{flex-direction:column}#langPick .chip{min-width:78px}.title:not(.home){padding-left:98px}}
+</style>
 <div class="title" id="title" hidden><div class="panel" id="titleBox"></div></div>
 <div id="rot">Turn your phone sideways for the best view</div>
 <script>window.ISL_CFG={"url": "https://jedopjkushsytoludkum.supabase.co", "anon": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImplZG9wamt1c2hzeXRvbHVka3VtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMzQ0NTgsImV4cCI6MjExMzYxMDQ1OH0.oxl_re--Z75a1tcRnDFV5kwcc0wGLmLdqlJ6jbj5-J0", "vapid": "BAVKdP8TrZfGoJmiDAgR2cf0X_f0I6XCHetmGByMc-KOLsvrHwpUfKlSV6gcFugt0zUJ6AOo63ufn46krIBXRX8"};</script>
 <script src="vendor/supabase-2.120.1.js"></script>
-<script src="home.js?v=20261225-c0531353"></script>
-<script src="voice.js?v=20261225-c0531353"></script>
-<script src="game.js?v=20261225-c0531353"></script>
+<script src="home.js?v=20261225-ad6f8e9e"></script>
+<script src="voice.js?v=20261225-ad6f8e9e"></script>
+<script src="game.js?v=20261225-ad6f8e9e"></script>
 </body>
 </html>
