@@ -1879,7 +1879,7 @@ What you remember of past chats with them both (oldest first):
 ${mem}
 Recently on the island: ${islandNews()}.
 ${shopNews()}${askPrompt(v)}
-Write only ${v.name}'s next spoken line: 1 to 3 short sentences, at most 40 words, warm and in character, British English, plain text. No emojis, no stage directions, no quotation marks, no name prefix. Never mention being an AI or a game. Keep it gentle and fine for everyone. Be more familiar the more hearts you have. Now and then mention your own life, the village or the other villagers, or pick up on something you remember.`;
+Write only ${v.name}'s next spoken line: 1 to 3 short sentences, at most 40 words, warm and in character, ${window.ISL_I18N && ISL_I18N.lang === 'it' ? 'in natural everyday Italian ("tu" for one person, "voi" for the couple; keep names and places as they are; past chats above may be in English or Italian)' : 'British English (past chats above may be in Italian)'}, plain text. No emojis, no stage directions, no quotation marks, no name prefix. Never mention being an AI or a game. Keep it gentle and fine for everyone. Be more familiar the more hearts you have. Now and then mention your own life, the village or the other villagers, or pick up on something you remember.`;
 }
 function shopNews() {
   const s = shopNow(), out = s.slots.filter(Boolean).map(x => `${x.n} ${ITEMS[x.k][1].toLowerCase()}${x.n > 1 ? 's' : ''}`).join(', '), total = Object.values(s.sold).reduce((a, b) => a + b, 0);
@@ -3877,11 +3877,12 @@ function drawJobArrow(T0) {
   const rows = ['..xxx..', '..xox..', '..xox..', 'xxxoxxx', '.xooox.', '..xox..', '...x...'];
   for (let r = 0; r < rows.length; r++) for (let c = 0; c < 7; c++) { const ch = rows[r][c]; if (ch === '.') continue; ctx.fillStyle = ch === 'o' ? '#ffe9a8' : '#5a2416'; ctx.fillRect(x + c, y + r, 1, 1); }
 }
+const shown = el => window.ISL_I18N ? ISL_I18N.read(el) : el.textContent; // the English the game wrote there, whatever language is on screen (i18n.js)
 function renderJob() {
   const el = $('#job'); if (!el) return; const j = jobNext();
   if (!j) { el.hidden = true; return; } el.hidden = false;
   const txt = j.text + (j.n > 1 ? ` (${jobCount(j)}/${j.n})` : '');
-  if (el.textContent !== txt) el.textContent = txt;
+  if (shown(el) !== txt) el.textContent = txt;
 }
 let jobsRedraw = null;
 function openJobs() {
@@ -5270,7 +5271,7 @@ let hintT = 0; function hint(s) { const h = $('#hint'); h.textContent = s; clear
 $('#bar').addEventListener('click', e => { const b = e.target.closest('.slot[data-i]'); if (b) barSlot(+b.dataset.i); });
 function socialUI() {
   const nr = near(); $('#br').classList.toggle('near', !!(nr || holding())); $('#hugBtn').hidden = !nr; $('#pushBtn').hidden = !nr; $('#holdBtn').hidden = !(nr || holding() || P.hold);
-  const hb = $('#holdBtn span'); const txt = holding() ? 'Let go' : (PART && PART.hold === myPeer && !P.hold) ? 'Take their hand' : P.hold ? 'Waiting...' : 'Hold hands'; if (hb.textContent !== txt) { hb.textContent = txt; $('#holdBtn').setAttribute('aria-label', txt); $('#holdBtn').title = txt; }
+  const hb = $('#holdBtn span'); const txt = holding() ? 'Let go' : (PART && PART.hold === myPeer && !P.hold) ? 'Take their hand' : P.hold ? 'Waiting...' : 'Hold hands'; if (shown(hb) !== txt) { hb.textContent = txt; $('#holdBtn').setAttribute('aria-label', txt); $('#holdBtn').title = txt; }
   if (P.hold && (!PART || (!near() && !holding()))) P.hold = null;
 }
 // No full screen button where the game already fills the screen: opened from an iPhone/iPad Home Screen, or installed on Android.
@@ -5340,7 +5341,7 @@ const labels = {};
 function positionLabels() {
   const want = []; // Oliver (Dec 8): no floating name labels over characters
   for (const k in labels) if (!want.find(w => w[0] === k)) { labels[k].remove(); delete labels[k]; }
-  for (const [k, txt, x, y] of want) { let el = labels[k]; if (!el) { el = labels[k] = document.createElement('div'); el.className = 'label'; document.body.appendChild(el); } if (el.textContent !== txt) el.textContent = txt; el.style.left = ((x - camX) * Z / dpr) + 'px'; el.style.top = ((y - 28 - camY) * Z / dpr) + 'px'; }
+  for (const [k, txt, x, y] of want) { let el = labels[k]; if (!el) { el = labels[k] = document.createElement('div'); el.className = 'label'; document.body.appendChild(el); } if (shown(el) !== txt) el.textContent = txt; el.style.left = ((x - camX) * Z / dpr) + 'px'; el.style.top = ((y - 28 - camY) * Z / dpr) + 'px'; }
 }
 
 // ============================================================ modals
@@ -5422,6 +5423,7 @@ function openMenu() {
   <h3>Scrapbook</h3><p><button class="btn" onclick="openBook()">Open our scrapbook</button> <button class="btn ghost" onclick="closeModal();snapMoment('snap')">Take a photo</button></p>
   <h3>Villagers</h3>${villagersHtml()}
   <h3>You</h3><p><button class="btn ghost" id="editMe">Change name and look</button></p>
+  ${window.ISL_I18N ? `<h3>Language</h3>${ISL_I18N.switchHtml()}<p class="small">Only changes this phone. Your partner can pick their own.</p>` : ''}
   <h3>Controls</h3><div class="chips">${[['tap', 'Tap to walk'], ['joy', 'Joystick']].map(([v, l]) => `<button class="chip${settings.controls === v ? ' sel' : ''}" data-ctl="${v}">${l}</button>`).join('')}</div>
   ${clockChips()}
   ${wxInfo()}
@@ -5436,7 +5438,7 @@ function openMenu() {
   <p class="small">${db && db.local ? 'Playing offline: progress is saved on this device only.' : 'Saved online and shared with your partner.'} ${ROOM ? 'Live connection on.' : 'Live view unavailable here.'}</p>`, 'menu');
   $('#copyCode').onclick = () => { navigator.clipboard?.writeText(onSite() ? siteLink() : fmtCode(CODE)).then(() => toast(onSite() ? 'Link copied' : 'Code copied'), () => toast('Copy not allowed, read it out instead')); };
   $('#menuHow').onclick = () => howToPlay(); $('#editMe').onclick = () => openCreator(false);
-  tabify($('#mBody'), [['island', 'Island', ['Map', 'Scrapbook', 'Play on another phone', 'How to play', 'On your phone', 'Island']], ['people', 'People', ['Villagers', 'You', 'Play as']], ['settings', 'Settings', ['Controls', 'View', 'Time of day', 'Weather', 'Sound', 'Music', 'Nature sounds']]], () => menuTab, t => { menuTab = t; });
+  tabify($('#mBody'), [['island', 'Island', ['Map', 'Scrapbook', 'Play on another phone', 'How to play', 'On your phone', 'Island']], ['people', 'People', ['Villagers', 'You', 'Play as']], ['settings', 'Settings', ['Language', 'Controls', 'View', 'Time of day', 'Weather', 'Sound', 'Music', 'Nature sounds']]], () => menuTab, t => { menuTab = t; });
   $('#mBody').onclick = e => { // assigned, not added: the menu redraws itself, and added listeners would pile up
     const c = e.target.closest('[data-ctl]'); if (c) { settings.controls = c.dataset.ctl; saveSettings(); applyControls(); openMenu(); }
     const zm = e.target.closest('[data-zm]'); if (zm) { if (zm.dataset.zm === 'full') { closeModal(); goFull(); } else zoomBy(+zm.dataset.zm); return; }
