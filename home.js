@@ -16,9 +16,15 @@
   };
   // ---------------------------------------------------------------- invite link: ?k=<house key>&u=<player id>&w=<island code>
   const q = new URLSearchParams(location.search);
-  if (q.get('k')) LS.set('isl-house', q.get('k'));
-  if (q.get('u')) LS.set('isl-uid', q.get('u')); // a personal link always says who is playing
-  if (q.get('w') && !LS.get('isl-code')) LS.set('isl-code', q.get('w'));
+  // After "Log out" the keypad decides who plays here, not the link: a Home Screen icon keeps its old address for good, and would
+  // otherwise log the same player straight back in. isl-login = 'out' (logged out) or the player id picked on the keypad since.
+  const LOGIN = LS.get('isl-login');
+  if (!LOGIN) {
+    if (q.get('k')) LS.set('isl-house', q.get('k'));
+    if (q.get('u')) LS.set('isl-uid', q.get('u')); // a personal link always says who is playing
+  }
+  // the link's island is only a first suggestion: used once, so it can't bring back an island you have since left or deleted
+  if (LOGIN !== 'out' && q.get('w') && LS.get('isl-w') !== q.get('w')) { if (!LS.get('isl-code')) LS.set('isl-code', q.get('w')); LS.set('isl-w', q.get('w')); }
   const HOUSE = LS.get('isl-house');
   if (!LS.get('isl-uid')) LS.set('isl-uid', 'p-' + Math.random().toString(36).slice(2, 12));
   const UID = LS.get('isl-uid');
@@ -140,7 +146,12 @@
       }
     };
   }
-  const db = { doc, collection: coll, local: false, home: true };
+  // wait for the outbox: true when everything reached the server, or (unless online is asked for) is at least stored on this device
+  async function settle(ms, needOnline) {
+    const end = Date.now() + ms; flush(); while (outbox.length && Date.now() < end) await new Promise(r => setTimeout(r, 100));
+    persistNow(); return !outbox.length || !needOnline && LS.get(OK) === JSON.stringify(outbox);
+  }
+  const db = { doc, collection: coll, local: false, home: true, settle };
 
   // ---------------------------------------------------------------- live changes from the database
   let online = navigator.onLine, liveUp = false;
@@ -215,33 +226,37 @@
   setInterval(() => { for (const [p, d] of cache) if (/\/state\/todo$/.test(p) && d && !pending(p)) lastTodo[p] = clone(d.items || []); }, 2000);
   flush();
 
-  // ---------------------------------------------------------------- Islands: list, switch, start new, delete (Dec 23, Oliver asked)
-  // A button on the start/home screen opens a list of every island in this household (yours and your partner's).
+  // ---------------------------------------------------------------- Saved islands: list, switch, start new, delete (Dec 23, Oliver asked)
+  // The home screen's "Saved islands" button (game.js) opens a list of every island in this household (yours and your partner's).
   const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
-  function islandsButton() {
-    const box = document.getElementById('titleBox'); if (!box || document.getElementById('islMgr')) return;
-    const b = document.createElement('button'); b.id = 'islMgr'; b.className = 'btn ghost'; b.textContent = 'Islands';
-    b.onclick = e => { e.preventDefault(); islandsPanel(); }; (document.getElementById('homeRow') || box).appendChild(b);
-  }
-  window.islIslands = () => islandsPanel(); // the game's first screen opens the same list
-  addEventListener('DOMContentLoaded', () => { const t = document.getElementById('title'); if (t) new MutationObserver(islandsButton).observe(t, { childList: true, subtree: true }); islandsButton(); });
+  window.islIslands = () => islandsPanel();
+  window.islCount = async () => (await rpc('doc_list', { parent: 'worlds' }) || []).filter(r => ISL.test(r.path)).length;
+  const ISL = /^worlds\/[A-Z0-9]{6}$/;
+  addEventListener('keydown', e => { const p = e.key === 'Escape' && document.getElementById('islPanel'); if (p) p.remove(); });
+  // Log out (Menu > Settings): forget who plays here and go back to the keypad. The game calls this once every change is saved online.
+  window.islLogOut = async () => {
+    try { await Promise.race([nudgeOff(), new Promise(r => setTimeout(r, 2000))]); } catch (e) { }
+    for (const k of ['isl-house', 'isl-uid', 'isl-code', 'isl-w', 'isl-me', 'isl-area', 'isl-room-out', 'isl-push']) LS.del(k);
+    LS.set('isl-login', 'out'); cache.clear(); outbox = []; persistNow(); location.replace(location.origin + location.pathname);
+  };
   async function islandsPanel(note) {
     style(); let el = document.getElementById('islPanel'); if (!el) { el = document.createElement('div'); el.id = 'islPanel'; document.body.appendChild(el); }
-    el.innerHTML = `<div class="ibox"><h2>Your islands</h2><p class="ismall">Loading...</p></div>`;
-    let rows = []; try { rows = await rpc('doc_list', { parent: 'worlds' }); } catch (e) { el.querySelector('.ismall').textContent = "Can't reach your islands right now. Check your internet and try again."; }
+    el.innerHTML = `<div class="ibox"><h2>Saved islands</h2><p class="ismall">Loading...</p></div>`;
+    let rows = []; try { rows = await rpc('doc_list', { parent: 'worlds' }); } catch (e) { note = "Can't reach your saved islands right now. Check your internet and try again."; rows = [...cache.keys()].filter(p => ISL.test(p) && cache.get(p)).map(p => ({ path: p, data: cache.get(p) })); }
+    if (!el.isConnected) return; // closed while loading
     const cur = LS.get('isl-code'); const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     rows = (rows || []).map(r => ({ code: r.path.split('/')[1], d: r.data || {} })).filter(r => /^[A-Z0-9]{6}$/.test(r.code)).sort((a, b) => (b.code === cur) - (a.code === cur) || (b.d.created || 0) - (a.d.created || 0));
     const list = rows.map(r => {
       const ms = Object.entries(r.d.members || {}), names = ms.map(([, m]) => esc(m.name || 'Someone')).join(' & '), seen = Math.max(0, ...ms.map(([, m]) => m.seen || 0)), mine = !!(r.d.members || {})[UID];
-      return `<li class="isl${r.code === cur ? ' cur' : ''}"><div><b>${names ? names + "'s island" : 'New island'}</b>${r.code === cur ? ' <span class="tag">playing now</span>' : ''}<br><span class="ismall">${[r.d.created && 'started ' + new Date(r.d.created).toLocaleDateString(), seen && 'last played ' + ago(seen)].filter(Boolean).join(' · ')}</span></div>
-        <div class="ib2">${r.code === cur ? '' : `<button class="ibtn" data-play="${r.code}">${mine ? 'Play' : 'Join'}</button>`}<button class="ibtn del" data-del="${r.code}">Delete</button></div></li>`;
+      return `<li class="isl${r.code === cur ? ' cur' : ''}"><div><b>${names ? names + "'s island" : 'New island'}</b>${r.code === cur ? ' <span class="tag">last played here</span>' : ''}<br><span class="ismall">${[r.d.created && 'started ' + new Date(r.d.created).toLocaleDateString(), seen && 'last played ' + ago(seen)].filter(Boolean).join(' · ')}</span></div>
+        <div class="ib2"><button class="ibtn" data-play="${r.code}">${r.code === cur ? 'Continue' : mine ? 'Play' : 'Join'}</button><button class="ibtn del" data-del="${r.code}">Delete</button></div></li>`;
     }).join('');
-    el.innerHTML = `<div class="ibox wide"><h2>Your islands</h2>${note ? `<p class="inote">${esc(note)}</p>` : ''}<ul class="isls">${list || '<li class="ismall">No islands yet.</li>'}</ul>
-      <p><button class="ibtn" id="islNew">Start a new island</button> <button class="ibtn ghost2" id="islClose">Close</button></p>
-      <p class="ismall">Deleting moves an island out of the game for both of you. Ask Claude if you ever need one back.</p></div>`;
+    el.innerHTML = `<div class="ibox wide"><h2>Saved islands</h2>${note ? `<p class="inote">${esc(note)}</p>` : ''}<ul class="isls">${list || `<li class="ismall">${note ? '' : 'No saved islands yet.'}</li>`}</ul>
+      <p><button class="ibtn ghost2" id="islNew">Start a new island</button> <button class="ibtn ghost2" id="islClose">Close</button></p>
+      <p class="ismall">Every island saves by itself, so you can switch without losing anything. Deleting one removes it for both of you.</p></div>`;
     el.querySelector('#islClose').onclick = () => el.remove();
-    el.querySelector('#islNew').onclick = newIsland;
-    el.querySelectorAll('[data-play]').forEach(b => b.onclick = () => switchTo(b.dataset.play));
+    el.querySelector('#islNew').onclick = newIsland; (el.querySelector('[data-play]') || el.querySelector('#islNew')).focus({ preventScroll: true });
+    el.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { const go = document.getElementById('homePlay'); if (b.dataset.play === cur && go) { el.remove(); go.click(); } else { b.disabled = true; b.textContent = 'Opening...'; switchTo(b.dataset.play); } });
     el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'Delete'; } }, 4000); return; }
       const code = b.dataset.del; b.disabled = true; b.textContent = 'Deleting...';
@@ -275,6 +290,10 @@
     await rpc('push_save', { uid: UID, sub: sub.toJSON() }); LS.set('isl-push', 'on'); return 'granted';
   }
   window.islPush = enablePush;
+  async function nudgeOff() { // stop them on this device only: the server drops the address the next time it tries it
+    if (!('serviceWorker' in navigator)) return; const reg = await navigator.serviceWorker.getRegistration(), sub = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe();
+  }
+  window.islNudge = { can: () => canPush(), on: () => LS.get('isl-push') === 'on' && Notification.permission === 'granted', set: async on => { if (on) return enablePush(); LS.set('isl-push', 'no'); await nudgeOff(); return 'off'; } };
   async function refreshPush() { // keep the server's copy of this phone's subscription fresh
     try { if (LS.get('isl-push') !== 'on' || Notification.permission !== 'granted') return; const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await rpc('push_save', { uid: UID, sub: sub.toJSON() }); else await enablePush(); } catch (e) { console.warn('push', e); }
   }
@@ -304,7 +323,7 @@
 .ibox ol{padding-left:22px}.ibox li{margin:6px 0}.ib{display:inline-block;border:1px solid #7a4a2a;border-radius:4px;padding:0 5px}
 .ibtn,.islCard button{font:inherit;font-weight:600;background:#6aa84a;color:#fff;border:0;border-bottom:3px solid #3f7a2a;border-radius:5px;padding:10px 16px;margin:4px 6px 0 0}
 .ismall{text-align:center;font-size:14px}
-#instPanel.joinPanel{background:#2a4f5c}.joinPanel .ibtn{margin:0}.pin{text-align:center;max-width:340px}.pin p{margin:4px 0}.dots{display:flex;justify-content:center;gap:12px;margin:14px 0 4px}.dots i{width:16px;height:16px;border:3px solid #7a4a2a;border-radius:50%;background:#fffaf0}.dots i.on{background:#7a4a2a}.pad{display:grid;grid-template-columns:repeat(3,64px);gap:10px;justify-content:center;margin-top:6px}.pad button{font:600 24px 'Pixelify Sans',system-ui,sans-serif;height:56px;border:0;border-bottom:4px solid #b8a07a;border-radius:8px;background:#fffaf0;color:#3a2a1e;touch-action:manipulation}.pad button:active{transform:translateY(2px);border-bottom-width:2px}.shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}@media (max-height:520px){.pin img{display:none}.pin h2{font-size:17px;margin:0 0 4px}.pad{gap:6px}.pad button{height:42px;font-size:20px}.dots{margin:8px 0 2px}}#instPanel{overflow:auto}#islPanel{position:fixed;inset:0;z-index:99998;background:rgba(20,30,40,.72);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;font:16px/1.4 'Pixelify Sans',system-ui,sans-serif;color:#3a2a1e}#islPanel .ibox.wide{max-width:520px;width:100%}.isls{list-style:none;padding:0;margin:8px 0;max-height:52vh;overflow:auto}.isl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 6px;border-bottom:2px dashed #d8c4a0}.isl.cur{background:#fff6e0}.ib2{display:flex;gap:6px;flex-shrink:0}.ib2 .ibtn{margin:0;padding:8px 12px}.ibtn.del{background:#b85a4a;border-bottom-color:#7a3428}.ibtn.ghost2{background:#b8a07a;border-bottom-color:#7a6040}.tag{white-space:nowrap;display:inline-block;font-size:12px;background:#6aa84a;color:#fff;border-radius:4px;padding:1px 6px}.inote{background:#fff6e0;border-radius:5px;padding:6px 8px}#islPanel .ismall{text-align:left}.ierr{color:#a33;min-height:1.2em;font-size:14px}.jWho{display:flex;flex-direction:column;gap:10px}.jWho .ibtn{width:100%;font-size:18px}.ismall a{color:#7a4a2a}
+#instPanel.joinPanel{background:#2a4f5c}.joinPanel .ibtn{margin:0}.pin{text-align:center;max-width:340px}.pin p{margin:4px 0}.dots{display:flex;justify-content:center;gap:12px;margin:14px 0 4px}.dots i{width:16px;height:16px;border:3px solid #7a4a2a;border-radius:50%;background:#fffaf0}.dots i.on{background:#7a4a2a}.pad{display:grid;grid-template-columns:repeat(3,64px);gap:10px;justify-content:center;margin-top:6px}.pad button{font:600 24px 'Pixelify Sans',system-ui,sans-serif;height:56px;border:0;border-bottom:4px solid #b8a07a;border-radius:8px;background:#fffaf0;color:#3a2a1e;touch-action:manipulation}.pad button:active{transform:translateY(2px);border-bottom-width:2px}.shake{animation:shk .35s}@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}@media (max-height:520px){.pin img{display:none}.pin h2{font-size:17px;margin:0 0 4px}.pad{gap:6px}.pad button{height:42px;font-size:20px}.dots{margin:8px 0 2px}}#instPanel{overflow:auto}#islPanel{position:fixed;inset:0;z-index:99998;background:rgba(20,30,40,.72);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto;font:16px/1.4 'Pixelify Sans',system-ui,sans-serif;color:#3a2a1e}#islPanel .ibox.wide{max-width:520px;width:100%;margin:auto}@media (max-height:460px){#islPanel{padding:8px 16px}#islPanel .ibox{padding:8px 16px}}.isls{list-style:none;padding:0;margin:8px 0;max-height:52vh;overflow:auto}.isl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 6px;border-bottom:2px dashed #d8c4a0}.isl.cur{background:#fff6e0}.ib2{display:flex;gap:6px;flex-shrink:0}.ib2 .ibtn{margin:0;padding:8px 12px}.ibtn.del{background:#b85a4a;border-bottom-color:#7a3428}.ibtn.ghost2{background:#b8a07a;border-bottom-color:#7a6040}.tag{white-space:nowrap;display:inline-block;font-size:12px;background:#6aa84a;color:#fff;border-radius:4px;padding:1px 6px}.inote{background:#fff6e0;border-radius:5px;padding:6px 8px}#islPanel .ismall{text-align:left}.ierr{color:#a33;min-height:1.2em;font-size:14px}.jWho{display:flex;flex-direction:column;gap:10px}.jWho .ibtn{width:100%;font-size:18px}.ismall a{color:#7a4a2a}
 .islCard{left:50%;bottom:16px;transform:translateX(-50%);background:#f4e6c8;border:3px solid #7a4a2a;border-radius:6px;padding:12px 14px;max-width:360px;width:calc(100% - 32px);box-shadow:0 4px 0 #4a2a1a}
 .islCard p{margin:4px 0 6px;font-size:14px}.islCard button+button{background:#b8a07a;border-bottom-color:#7a6040}`;
     document.head.appendChild(s);
@@ -348,7 +367,7 @@
       for (const p of players) { const b = document.createElement('button'); b.className = 'ibtn'; b.textContent = p.shown || p.name; b.onclick = () => go(data.k, p); box.appendChild(b); }
     };
     const go = (k, p) => {
-      LS.set('isl-house', k); LS.set('isl-uid', p.uid); if (p.w && !LS.get('isl-code')) LS.set('isl-code', p.w);
+      LS.set('isl-house', k); LS.set('isl-uid', p.uid); if (LS.get('isl-login')) LS.set('isl-login', p.uid); if (p.w && !LS.get('isl-code')) LS.set('isl-code', p.w);
       const u = new URL(location.href); u.search = ''; u.searchParams.set('k', k); u.searchParams.set('u', p.uid); if (p.w) u.searchParams.set('w', p.w);
       location.replace(u.toString()); // the address now carries the key, so Add to Home Screen keeps it (on iPhone the Home Screen app has its own storage)
     };

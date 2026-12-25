@@ -9,7 +9,7 @@
 (function (G) {
   'use strict';
   const LANGS = { en: 'English', it: 'Italiano' }, KEY = 'isl-lang';
-  const RAW = '[data-raw],.letter:not(.vlet),.say.p,.todo b,textarea,script,style';
+  const RAW = '[data-raw],.letter:not(.vlet),.todo b,textarea,script,style';
   let lang = 'en'; try { const v = G.localStorage && localStorage.getItem(KEY); if (LANGS[v]) lang = v; } catch (e) { }
   const IT = G.ISL_IT || { text: {}, nouns: [] };
   const low = s => s.charAt(0).toLowerCase() + s.slice(1), cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -23,7 +23,7 @@
     if (!/\{\d\}/.test(en)) { exact.set(en, it); continue; }
     const words = en.replace(/\{\d\}/g, '\u0000'), order = [];
     const re = new RegExp('^' + en.split(/(\{\d\})/).map(p => { const m = /^\{(\d)\}$/.exec(p); if (m) { order.push(+m[1]); return '([^]+?)'; } return reEsc(p); }).join('') + '$');
-    const p = { re, it, order, known: [...it.matchAll(/\{(\d)!\}/g)].map(m => +m[1]), n: words.replace(/\u0000/g, '').length };
+    const p = { re, it, order, known: [...it.matchAll(/\{(\d)!\}/g)].map(m => +m[1]), raw: [...it.matchAll(/\{(\d)=\}/g)].map(m => +m[1]), n: words.replace(/\u0000/g, '').length };
     // filed under one whole word of the sentence, so a lookup only tries the few lines that could fit
     const w = (words.match(/(?<![\w\u0000])[A-Za-z']{2,}(?![\w\u0000])/g) || []).sort((a, b) => b.length - a.length)[0];
     if (w) { if (!byWord.has(w)) byWord.set(w, []); byWord.get(w).push(p); } else loose.push(p);
@@ -52,7 +52,13 @@
     const f = /^\S*(a|ione)\b/.test(w) && !/^(pianeta|poema)/.test(w) || /^(torta|lana|luce|alghe|chiave|neve)\b/.test(w);
     return f ? (/^[aeiou]/i.test(w) ? "un'" : 'una ') : /^(s[^aeiou]|z|gn|ps|x|y)/i.test(w) ? 'uno ' : 'un ';
   };
+  const isName = s => /^[^\s]{1,20}[.!]?$/.test(s) || /^[A-Z][^\s.!?,;:]*( [A-Z&][^\s.!?,;:]*){1,3}$/.test(s); // a player, an animal, two players
+  let tried = new Map(); // while one line is being worked out, no part of it is looked at twice
   function find(s, deep) { // the translation, or null
+    if (!deep) tried = new Map();
+    const k = deep + s; if (!tried.has(k)) tried.set(k, look(s, deep)); return tried.get(k);
+  }
+  function look(s, deep) {
     if (!s) return null;
     if (!/[A-Za-z]/.test(s)) return s; // numbers, times and signs read the same
     if (exact.has(s)) return exact.get(s);
@@ -61,27 +67,39 @@
     const c = cap(s); if (c !== s && exact.has(c)) return low(exact.get(c));
     m = /^(\d+) (.+)$/.exec(s); if (m) { const n = nouns.get(m[2]) || nouns.get(low(m[2])); if (n) return m[1] + ' ' + n[+m[1] === 1 ? 0 : 1]; }
     m = /^(?:a|an) (.+)$/i.exec(s); if (m) { const n = nouns.get(m[1]) || nouns.get(low(m[1])); if (n) { const o = one(n[0]); return (/^A/.test(s) ? cap(o) : o) + n[0]; } }
+    m = /^(\d+\/)(\d+) (.+)$/.exec(s); if (m) { const n = find(m[2] + ' ' + m[3], 5); if (n) return m[1] + n; } // 3/12 fibre
+    m = /^(\d+) of (\d+) (.+)$/.exec(s); if (m) { const n = find(m[2] + ' ' + m[3], 5); if (n) return m[1] + ' su ' + n; } // 0 of 6 potato
+    m = /^(.+?)( \(?\d+\)?)$/.exec(s); if (m && deep < 5) { const n = find(m[1], 5); if (n) return n + m[2]; } // Carrot 12, Axe (5)
     if (deep > 4) return null;
     m = /^([^A-Za-z0-9]*)([^]*?)([^A-Za-z0-9]*)$/.exec(s); // the same line with a dot, brackets or a plus sign round it
     if (m && (m[1] || m[3]) && exact.has(m[2])) return m[1] + exact.get(m[2]) + m[3];
     // "3 carrots, 2 eggs and a shell": every part has to be known
     if (/, | and /.test(s) && s.length < 200) { const parts = s.split(/(, | and )/), out = parts.map((x, i) => i % 2 ? (x === ' and ' ? ' e ' : x) : find(x, deep + 1)); if (out.every(x => x !== null)) return out.join(''); }
     const cands = [...new Set((s.match(/[A-Za-z']{2,}/g) || []).flatMap(w => byWord.get(w) || []))].sort(byLen);
-    for (const p of cands.concat(loose)) {
-      const g = p.re.exec(s); if (!g) continue;
-      const v = {}, k = {}; p.order.forEach((o, i) => { const raw = g[i + 1]; v[o] = [raw, k[o] = find(raw, deep + 1)]; });
-      if (p.known.some(o => v[o] && (v[o][1] === null))) continue;
-      return joins(p.it.replace(/\{(\d)([!=]?)\}/g, (_, o, f) => { const x = v[o]; return !x ? '' : f === '=' || x[1] === null ? x[0] : x[1]; }));
-    }
+    const fit = cautious => {
+      for (const p of cands.concat(loose)) {
+        if (!cautious && p.n < 14) continue;
+        const g = p.re.exec(s); if (!g) continue;
+        const v = {}; let left = null;
+        p.order.forEach((o, i) => { const raw = g[i + 1], r = find(raw, deep + 1); v[o] = [raw, r]; if (r === null && !p.raw.includes(o) && !isName(raw)) left = raw; });
+        if (p.known.some(o => v[o] && v[o][1] === null) || (cautious && left)) continue;
+        if (left && missed.size < 2000) missed.add('part: ' + left);
+        return joins(p.it.replace(/\{(\d)([!=]?)\}/g, (_, o, f) => { const x = v[o]; return !x ? '' : f === '=' || x[1] === null ? x[0] : x[1]; }));
+      }
+      return null;
+    };
+    let r = fit(true); if (r !== null) return r;
+    for (const x of [...s.matchAll(/[.!?] /g)].reverse()) { const a = find(s.slice(0, x.index + 1), deep + 1), b = a && find(s.slice(x.index + 2), deep + 1); if (b) return a + ' ' + b; } // two lines the game put together
     m = /^([^A-Za-z0-9]*)([^]*?)([^A-Za-z0-9]*)$/.exec(s);
-    if (m && (m[1] || m[3]) && m[2]) { const r = find(m[2], deep + 1); if (r !== null) return m[1] + r + m[3]; }
-    return null;
+    if (m && (m[1] || m[3]) && m[2]) { r = find(m[2], deep + 1); if (r !== null) return m[1] + r + m[3]; }
+    return deep ? null : fit(false); // better a line with one English word in it than a whole English line
   }
   const missed = new Set();
   function t(s) {
     if (lang === 'en' || typeof s !== 'string' || !/[A-Za-z]/.test(s)) return s;
     if (memo.has(s)) return memo.get(s);
-    const k = norm(s), r = find(k, 0); let out = s;
+    const k = norm(s); let r = exact.has(k) || !/\S\s*\n\s*\S/.test(s) ? find(k, 0) : null, out = s;
+    if (r === null && /\S\s*\n\s*\S/.test(s)) { const ls = s.trim().split(/\s*\n\s*/), o = ls.map(x => find(x, 0) || (isName(x) ? x : null)); r = o.includes(null) ? find(k, 0) : o.join('\n'); } // a letter: line by line
     if (r === null) { if (missed.size < 2000) missed.add(k); } else out = /^\s*/.exec(s)[0] + r + /\s*$/.exec(s)[0];
     if (memo.size > 4000) memo.clear(); memo.set(s, out); return out;
   }
@@ -104,7 +122,7 @@
   function text(n) {
     const cur = n.data; let r = seen.get(n);
     if (!r || cur !== r.out) { r = { en: cur, out: cur }; seen.set(n, r); }
-    const p = n.parentElement; if (p && p.closest(RAW)) return;
+    const p = n.parentElement; if (p && (p.closest(RAW) || p.matches('.say.p'))) return;
     const out = t(r.en); r.out = out; if (out !== cur) n.data = out;
   }
   function attrs(el) {
