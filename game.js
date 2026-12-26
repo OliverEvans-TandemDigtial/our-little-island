@@ -2001,7 +2001,7 @@ let SHOP = shopNorm(null), shopRedraw = null;
 function shopNorm(d) {
   d = d || {}; const slots = Array.from({ length: SLOTS }, (_, i) => { const s = (d.slots || [])[i]; return s && PRICE[s.k] && s.n > 0 ? { k: s.k, n: s.n | 0 } : null; });
   const crate = (d.crate || []).filter(c => c && PRICE[c.k] && c.n > 0).map(c => ({ k: c.k, n: c.n | 0, due: +c.due || 0 }));
-  return { slots, crate, t0: +d.t0 || 0, till: +d.till || 0, purse: +d.purse || 0, sold: { ...(d.sold || {}) }, last: [...(d.last || [])], done: { ...(d.done || {}) }, paid: { ...(d.paid || {}) }, plots: { ...(d.plots || {}) }, day: d.day ? { d: d.day.d, n: { ...(d.day.n || {}) } } : null };
+  return { slots, crate, t0: +d.t0 || 0, till: +d.till || 0, purse: +d.purse || 0, sold: { ...(d.sold || {}) }, last: [...(d.last || [])], done: { ...(d.done || {}) }, paid: { ...(d.paid || {}) }, plots: { ...(d.plots || {}) }, first: +d.first || 0, day: d.day ? { d: d.day.d, n: { ...(d.day.n || {}) } } : null };
 }
 const shopStock = s => s.slots.reduce((a, x) => a + (x ? x.n : 0), 0);
 function shopSettle(s0, t) { // pure: the shop with every sale up to time t applied
@@ -2013,12 +2013,16 @@ function shopSettle(s0, t) { // pure: the shop with every sale up to time t appl
       return c.n > 0; });
     if (!was && land) s.t0 = land; }
   let stock = shopStock(s);
-  if (!stock) { s.t0 = t; return s; } // nobody can buy from an empty stall
-  if (!s.t0 || s.t0 > t) s.t0 = t; if (t - s.t0 > 3 * DAY) s.t0 = t - 3 * DAY;
-  for (let d = mDay(s.t0); d <= mDay(t) && shopStock(s); d++) for (const v of stallVisits(d)) { if (v.t <= s.t0 || v.t > t) continue; shopVisit(s, v); if (!shopStock(s)) break; } // shoppers on their rounds (Dec 15)
-  s.t0 = t;
+  if (!stock) { s.t0 = t; s.first = 0; return s; } // nobody can buy from an empty stall
+  if (!s.t0 || s.t0 > t) s.t0 = t;
+  if (!Object.keys(s.sold).length) s.first = s.first || s.t0 + FIRST_SALE; else s.first = 0; // the very first goods: a trader is along in a minute, whatever the hour
+  if (t - s.t0 > 3 * DAY) s.t0 = t - 3 * DAY;
+  for (let d = mDay(s.t0); d <= mDay(t) && shopStock(s); d++) for (const v of shopVisits(s, d)) { if (v.t <= s.t0 || v.t > t) continue; shopVisit(s, v); if (!shopStock(s)) break; } // shoppers on their rounds (Dec 15)
+  s.t0 = t; if (s.first <= t) s.first = 0;
   s.last = s.last.slice(-60); return s;
 }
+const FIRST_SALE = 90000; // time to walk from the pier to the stall and see it happen
+const shopVisits = (s, d) => s.first && mDay(s.first) === d ? [...stallVisits(d), { t: s.first, who: 'trader', n: 3 }].sort((a, b) => a.t - b.t) : stallVisits(d);
 let shopMemo = null;
 function shopNow() { const t = now(); if (!shopMemo || shopMemo.src !== SHOP || t - shopMemo.t > 500) shopMemo = { src: SHOP, t, s: shopSettle(SHOP, t) }; return shopMemo.s; }
 function shopWrite(fn, after) { // settle, change, save: locally now, then again on the latest stored doc (after gets that result)
@@ -2036,7 +2040,8 @@ function shopPut(k, n) { // pocket -> stall (same crate if that produce is alrea
   shopWrite(put, got => { if (got < placed) give(k, placed - got, true); }); // the other player filled the crates first: hand the rest back
   return placed;
 }
-// Bram leaves the island dock 5 minutes past each quarter hour (FERRY_WAIT) and lands the crate at the stall then
+// Bram leaves the island dock 5 minutes past each quarter hour (FERRY_WAIT) and lands the crate at the stall then,
+// or sooner: whenever one of you casts off for Larkhaven, whatever is in the crate goes over with you (crateSail)
 function crateDue(t) { const Q = 15 * 60000, off = 5 * 60000; let d = Math.ceil((t - off) / Q) * Q + off; if (d <= t) d += Q; return d; }
 function cratePut(k, n) {
   if (!(POCKET[k] >= n) || !PRICE[k]) return 0; const due = crateDue(now());
@@ -2044,6 +2049,8 @@ function cratePut(k, n) {
   shopWrite(d => { const c = d.crate.find(c => c.k === k && c.due === due); if (c) c.n += n; else d.crate.push({ k, n, due }); });
   return n;
 }
+const crateWaiting = (s, t = now()) => s.crate.filter(c => c.due > t);
+function crateSail() { const t = now(); if (crateWaiting(shopNow(), t).length) shopWrite(d => { for (const c of d.crate) if (c.due > t) c.due = t; }); }
 function crateTake(i) { const c = shopNow().crate[i]; if (!c || c.due <= now()) return; const { k, due } = c;
   shopWrite(d => { const x = d.crate.find(x => x.k === k && x.due === due); if (x) { x.n--; if (!x.n) d.crate.splice(d.crate.indexOf(x), 1); } }); give(k, 1, true); }
 function shopTake(i) { // stall -> pocket, one at a time
@@ -2071,8 +2078,9 @@ function renderCoins() { const el = $('#coins'); if (el) { const v = String(SHOP
 const ago2 = t => { const s = Math.max(0, (now() - t) / 1000); return s < 60 ? 'just now' : ago(t); };
 const shopKey = s => JSON.stringify([s.slots, s.crate, s.till, s.purse, s.done, s.last.length]);
 function nextTxt(s) {
-  if (!shopStock(s)) return 'Nothing out, so shoppers walk on by. Put some produce out.';
-  const v = nextVisit(); return v ? `Next shopper: ${shopperName(v.who)}, around ${clockTxt(v.t)}${v.who === 'trader' ? '' : likeTxt(v.who)}` : '';
+  if (!shopStock(s)) { const c = crateWaiting(s);
+    return c.length ? `Things in the ferry crate: ${c.reduce((a, x) => a + x.n, 0)}. Bram brings them to the stall at ${clockTxt(Math.min(...c.map(x => x.due)))}, or sooner if one of you sails with him.` : 'Nothing out, so shoppers walk on by. Put some produce out.'; }
+  let v = nextVisit(); if (s.first > now() && !(v && v.t < s.first)) v = { t: s.first, who: 'trader' }; return v ? `Next shopper: ${shopperName(v.who)}, around ${clockTxt(v.t)}${v.who === 'trader' ? '' : likeTxt(v.who)}` : '';
 }
 function openShop(opt = {}) {
   const draw = () => {
@@ -2081,8 +2089,8 @@ function openShop(opt = {}) {
     const slot = (x, i) => x ? `<button class="item" data-slot="${i}" aria-label="${esc(ITEMS[x.k][1])} ${x.n}, take one back"><img class="px" alt="" src="${src(ITEMS[x.k][0])}"><b>${x.n}</b>${esc(ITEMS[x.k][1])}<span class="small">${stallPrice(s, x.k)} each</span></button>` : `<div class="item emptyslot">${IMG['prop/produce-crate'] ? `<img class="px" alt="" src="${src('prop/produce-crate')}">` : ''}<span class="small">Empty crate</span></div>`;
     const proj = p => { const d = s.done[p.id], pc = Math.min(100, Math.round(s.purse / p.cost * 100)); return `<div class="proj${d ? ' done' : ''}${p.later ? ' later' : ''}"><div><b>${esc(p.name)}</b> <span class="small">${p.cost} coins</span><div class="small">${esc(p.desc)}</div>${d || p.later ? '' : `<div class="hbar"><i style="width:${pc}%"></i></div>`}</div>${d ? `<span class="small">${rpReady(p.id) ? 'Done ' + esc(ago(d.t)) : 'Rowan is mending it'}</span>` : p.later ? '<span class="small">Coming later</span>' : RP[p.id] ? `<button class="btn" data-pay="${p.id}">Bring things</button>` : `<button class="btn" data-pay="${p.id}"${s.purse >= p.cost ? '' : ' disabled'}>Pay</button>`}</div>`; };
     const sales = salesHtml(s);
-    $('#mBody').innerHTML = `<div class="tin"><img class="px" alt="" src="${src(IMG['prop/coin-tin'] ? 'prop/coin-tin' : 'icon/item-coin')}"><div><b>${s.till}</b> coins in the honesty tin<div class="small">${IMG['prop/coin-pile'] ? `<img class="px" alt="" style="width:20px;height:16px;vertical-align:middle;margin:0 4px 0 0" src="${src('prop/coin-pile')}">` : ''}Shared purse: <b>${s.purse}</b> coins</div></div>${opt.crate ? '' : `<button class="btn" id="collect"${s.till ? '' : ' disabled'}>Empty the tin</button>`}</div>${opt.crate ? '<p class="small">Put produce in the crate and Bram takes it over on his next run (he leaves 5 minutes past each quarter hour) and sets it out on your stall in Larkhaven. Empty the coin tin at the stall itself.</p>' : ''}
-    <div class="cols">${opt.crate ? `<div><h3>In the ferry crate</h3>${s.crate.length ? `<div class="grid">${s.crate.map((c, i) => `<button class="item" data-crate="${i}" aria-label="${esc(ITEMS[c.k][1])} ${c.n}, take one back"><img class="px" alt="" src="${src(ITEMS[c.k][0])}"><b>${c.n}</b>${esc(ITEMS[c.k][1])}<span class="small">on the stall ${new Date(c.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></button>`).join('')}</div>` : '<p class="empty">Empty. Bram carries whatever you put in here to your stall on his next run.</p>'}<p class="small">Stall: ${shopStock(s)} things out. ${esc(nextTxt(s))}</p></div>` : `<div><h3>On the stall</h3><div class="grid">${s.slots.map(slot).join('')}</div><p class="small" id="nextSale">${esc(nextTxt(s))}</p></div>`}
+    $('#mBody').innerHTML = `<div class="tin"><img class="px" alt="" src="${src(IMG['prop/coin-tin'] ? 'prop/coin-tin' : 'icon/item-coin')}"><div><b>${s.till}</b> coins in the honesty tin<div class="small">${IMG['prop/coin-pile'] ? `<img class="px" alt="" style="width:20px;height:16px;vertical-align:middle;margin:0 4px 0 0" src="${src('prop/coin-pile')}">` : ''}Shared purse: <b>${s.purse}</b> coins</div></div>${opt.crate ? '' : `<button class="btn" id="collect"${s.till ? '' : ' disabled'}>Empty the tin</button>`}</div>${opt.crate ? '<p class="small">Put produce in the crate and Bram sets it out on your stall in Larkhaven. It goes over when one of you sails with him, or on his next run (he leaves 5 minutes past each quarter hour). Empty the coin tin at the stall itself.</p>' : ''}
+    <div class="cols">${opt.crate ? `<div><h3>In the ferry crate</h3>${s.crate.length ? `<div class="grid">${s.crate.map((c, i) => `<button class="item" data-crate="${i}" aria-label="${esc(ITEMS[c.k][1])} ${c.n}, take one back"><img class="px" alt="" src="${src(ITEMS[c.k][0])}"><b>${c.n}</b>${esc(ITEMS[c.k][1])}<span class="small">on the stall ${new Date(c.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></button>`).join('')}</div>` : '<p class="empty">Empty. Bram carries whatever you put in here to your stall on his next run.</p>'}<p class="small">Stall: ${shopStock(s)} things out.<br>${esc(nextTxt(s))}</p></div>` : `<div><h3>On the stall</h3><div class="grid">${s.slots.map(slot).join('')}</div><p class="small" id="nextSale">${esc(nextTxt(s))}</p></div>`}
     <div><h3>Your pocket</h3>${pk.length ? `<div class="grid">${pk.map(k => itemCell(k, POCKET[k], 'p')).join('')}</div>` : '<p class="empty">Nothing to sell yet. Harvest some crops.</p>'}${pk.some(k => CROPS[k]) ? '<button class="btn ghost" id="allCrops" style="margin-top:8px">' + (opt.crate ? 'Put all crops in' : 'Put all crops out') + '</button>' : ''}</div></div>
     <p class="small">Tap your things to put one out, or a crate to take one back. Villagers stop by on their rounds (busiest first thing, at lunch and after work, and on market days). They take what they like first and tip for it, even while you're both away. After 8 of the same thing in a day they pay less for more of it, so a mix earns best.</p>
     ${sales ? `<p class="small">Sold lately: ${sales}</p>` : ''}
@@ -2852,7 +2860,7 @@ let frWas = '';
 function ferryMate() {
   const f = PART && partHere() && ferryHere() ? PART.fr : null, s = f ? AREA + f.s : ''; if (s === frWas) return; frWas = s; if (!f || FERRY.ride || ARRIVE || FERRY.area !== AREA) return;
   if (f.s === 'out') {
-    if (FERRY.vis === 'here' && FERRY.onDeck) { if (openPanel === 'ferry') closeModal(); P.tasks = []; P.path = null; ferryRide(); toast(`${PART.name} asked Bram to cast off`); }
+    if (FERRY.vis === 'here' && FERRY.onDeck) { if (openPanel === 'ferry') closeModal(); P.tasks = []; P.path = null; ferryRide(true); toast(`${PART.name} asked Bram to cast off`); }
     else { FERRY.vis = 'out'; FERRY.t0 = now(); FERRY.ring = now(); sfx('bell', .4); }
   } else if (f.s === 'in' && FERRY.vis === 'gone') { FERRY.vis = 'in'; FERRY.t0 = now(); }
 }
@@ -2871,7 +2879,7 @@ function ferryStep(dt) {
     const a = t - R.t0;
     if (R.stage === 'out') { if (a > 1500 && !R.splash) { R.splash = 1; sfx('water', .5); } if (ferryLeave(a)) { R.stage = 'swap'; R.t0 = t; const d = FERRY_DOCK[R.to]; travel(R.to, [d.tx + R.rx, d.ty + R.ry, 1]); } }
     else if (R.stage === 'swap') { if (AREA === R.to) { FERRY.area = AREA; FERRY.vis = 'here'; FERRY.dx = FERRY_FAR; FERRY.s = -1; if (!travelling) { R.stage = 'in'; R.t0 = t; } } }
-    else if (R.stage === 'in') { if (a > 3000 && !R.rang) { R.rang = 1; FERRY.ring = t; sfx('bell', .5); } if (ferryArrive(a)) { FERRY.ride = null; FERRY.plank = 1; FERRY.anchor = 4; FERRY.asked = true; FERRY.onDeck = true; if (!walkablePx(P.x, P.y)) { const [x0, y0] = ferryXY(); P.x = x0 + 80 + (60 - 80) * FERRY.s; P.y = y0 + 56; } FERRY.calledUntil = Date.now() + 60000; toast(AREA === 'village' ? 'Larkhaven. Mind the gangplank!' : 'Home to the island'); } }
+    else if (R.stage === 'in') { if (a > 3000 && !R.rang) { R.rang = 1; FERRY.ring = t; sfx('bell', .5); } if (ferryArrive(a)) { FERRY.ride = null; FERRY.plank = 1; FERRY.anchor = 4; FERRY.asked = true; FERRY.onDeck = true; if (!walkablePx(P.x, P.y)) { const [x0, y0] = ferryXY(); P.x = x0 + 80 + (60 - 80) * FERRY.s; P.y = y0 + 56; } FERRY.calledUntil = Date.now() + 60000; toast(AREA === 'village' ? 'Larkhaven. Mind the gangplank!' : 'Home to the island'); if (R.box) setTimeout(() => toast('Bram set out what was in your ferry crate on the stall'), 2600); } }
     if (FERRY_DOCK[AREA]) { const [x0, y0] = ferryXY(); P.x = x0 + 80 + (R.sx - 80) * FERRY.s; P.y = y0 + R.sy; P.dir = FERRY.s > 0 ? 2 : 1; }
     P.tasks = []; P.path = null; return true;
   }
@@ -2895,7 +2903,7 @@ function ferryBoardAsk() {
   $('#ferryGo').onclick = () => { closeModal(); ferryRide(); };
   $('#ferryNo').onclick = () => closeModal();
 }
-function ferryRide() {
+function ferryRide(mate0) { // mate0: your partner cast off, and their phone sends the crate
   const d = FERRY_DOCK[AREA]; if (!d || FERRY.ride) return; const [px, py] = ptile(); let [rx, ry] = ferryRel(px, py);
   if (!(ry === -2 || ry === -3) || ferryTile(px, py) !== true) { rx = 6; ry = -2; } // from the gangplank: step aboard first
   const [x0, y0] = ferryXY(); let sx = 80 + (P.x - x0 - 80) / FERRY.s, sy = P.y - y0; /* keep your exact spot on deck for the ride */
@@ -2903,6 +2911,7 @@ function ferryRide() {
   if (!fits(sx, sy)) { sx = 60; sy = 56; }
   const mate = PART && partHere() ? PART.fr : null; if (mate && Math.hypot(mate.x - sx, mate.y - sy) < 11) { const o = [-14, 14].find(o => fits(mate.x + o, mate.y)); if (o) { sx = mate.x + o; sy = mate.y; } } // side by side, not on top of each other
   FERRY.ride = { stage: 'out', t0: now(), to: d.to, rx, ry, sx, sy }; FERRY.ring = now(); sfx('bell', .6); P.hold = null;
+  if (d.to === 'village') { FERRY.ride.box = shopNow().crate.length > 0 || SHOP.crate.some(c => c.due > now() - 15000); if (!mate0) crateSail(); }
 }
 function ferryPier() { // the boards at the berth: when the boat is away, ring for Bram
   if (FERRY.vis === 'here' || FERRY.vis === 'in' || FERRY.ride) return; ferryPrompt();
