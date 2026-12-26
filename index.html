@@ -392,6 +392,9 @@ div.bslot{cursor:default;opacity:.7}
 /* ten tools on the bar: narrow phones get slightly smaller slots so the row still fits */
 @media (min-width:351px) and (max-width:400px){#bar .slot{width:31px;height:31px}#bar .slot img{width:23px;height:23px}}
 @media (min-width:320px) and (max-width:350px){#bar .slot{width:27px;height:27px}#bar .slot img{width:21px;height:21px}}
+.vol{display:grid;grid-template-columns:minmax(76px,32%) 1fr 44px;gap:8px;align-items:center;min-height:42px;font-size:15px}.vol span{overflow-wrap:anywhere}.vol b{text-align:right;font-size:14px}
+.vol input{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;cursor:pointer;touch-action:pan-y}.vol input::-webkit-slider-runnable-track{height:10px;background:#d8b782;border:2px solid #7a4a2a;border-radius:3px}.vol input::-moz-range-track{height:8px;background:#d8b782;border:2px solid #7a4a2a;border-radius:3px}
+.vol input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:28px;margin-top:-11px;background:#e07a3a;border:3px solid #5a2a18;border-radius:4px}.vol input::-moz-range-thumb{width:16px;height:22px;background:#e07a3a;border:3px solid #5a2a18;border-radius:4px}.vol input:focus-visible{outline:2px solid #2f8f8a;outline-offset:1px}
 </style>
 <script src="i18n-it.js?v=20261226-4e6ceeef"></script><script src="i18n.js?v=20261226-4e6ceeef"></script><!-- first, so nothing flashes up in English -->
 </head>

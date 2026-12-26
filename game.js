@@ -1496,7 +1496,7 @@ function collectDrops(T0) { // walk over (or near) to pick up; anything left lyi
 
 // ---------- sounds: made live with WebAudio (no files), so they're tiny and tweakable
 let AC = null, SFXBUS = null; const NOISE = {};
-function audioOn() { if (AC || settings.sound === false) return; try { AC = new (window.AudioContext || window.webkitAudioContext)(); SFXBUS = AC.createGain(); SFXBUS.gain.value = .55; SFXBUS.connect(AC.destination); soundInit(); } catch (e) { AC = null; } }
+function audioOn() { if (AC || settings.sound === false) return; try { AC = new (window.AudioContext || window.webkitAudioContext)(); SFXBUS = AC.createGain(); SFXBUS.gain.value = .55 * volOf('sfx') / 100; SFXBUS.connect(AC.destination); soundInit(); } catch (e) { AC = null; } }
 function noiseBuf(len = 1) { if (NOISE[len]) return NOISE[len]; const b = AC.createBuffer(1, AC.sampleRate * len, AC.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return NOISE[len] = b; }
 function tone(type, f0, f1, dur, vol, when = 0) { const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g); g.connect(SFXBUS); o.start(t); o.stop(t + dur + .02); }
 function hiss(ftype, f0, f1, q, dur, vol, when = 0, attack = .005) { const t = AC.currentTime + when, s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = noiseBuf(1); fl.type = ftype; fl.Q.value = q; fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
@@ -1556,8 +1556,11 @@ const MOODS = { // key = tonic midi, prog = chords as scale degrees, dens = how 
 const RHY = [[2, 2, 2, 2, 6, -2], [3, 1, 2, 2, 4, 4], [2, 1, 1, 2, 2, 6, -2], [4, 2, 2, 4, -4], [1, 1, 2, 2, 2, 8], [2, 2, 4, 2, 2, -4], [6, 2, 2, 2, 4], [-2, 2, 2, 2, 4, 4], [2, 2, 3, 1, 8]];
 const RHY_SPARSE = [[4, 4, 8], [6, 2, 8], [-4, 4, 4, 4], [4, 4, 4, -4], [8, 4, 4], [-2, 2, 4, 8]];
 const hourNow = () => sunHour();
-const musLevel = () => settings.music === 'off' ? 0 : settings.music === 'quiet' ? .22 : .45;
-const ambLevel = () => settings.amb === false ? 0 : .7;
+// 0 to 100 for each, from the sliders; players from before Dec 26 only have the old Off / Quiet / On choices
+const volOf = k => { const v = (settings.vol || {})[k]; return v != null ? v : k === 'mus' ? (settings.music === 'off' ? 0 : settings.music === 'quiet' ? 50 : 100) : k === 'amb' && settings.amb === false ? 0 : 100; };
+const duckLevel = () => settings.duck !== false && window.__voice && __voice.talking() ? .3 : 1; // the game steps back while the partner talks
+const musLevel = () => .45 * volOf('mus') / 100;
+const ambLevel = () => .7 * volOf('amb') / 100;
 
 function soundInit() {
   if (SND) return;
@@ -1700,7 +1703,7 @@ function soundTick() {
   if (!AC || !SND) return;
   if (settings.sound === false) { if (AC.state === 'running') AC.suspend(); return; }
   if (AC.state !== 'running' || document.hidden) return;
-  const now = AC.currentTime; MUSBUS.gain.setTargetAtTime(musLevel(), now, .3); AMBBUS.gain.setTargetAtTime(ambLevel(), now, .3);
+  const now = AC.currentTime; const dk = duckLevel(), sp = dk < 1 ? .08 : .3; MUSBUS.gain.setTargetAtTime(musLevel() * dk, now, sp); AMBBUS.gain.setTargetAtTime(ambLevel() * dk, now, sp); SFXBUS.gain.setTargetAtTime(.55 * volOf('sfx') / 100 * (dk < 1 ? .5 : 1), now, sp);
   try { musicTick(now); } catch (e) { console.warn('music', e); SND.song = null; SND.nextSong = now + 20; }
   try { if (ambLevel() > 0) natureTick(now); } catch (e) { console.warn('nature', e); }
 }
@@ -5461,13 +5464,11 @@ function openMenu() {
   ${onSite() ? '<h3>Log out</h3><p class="small">For when this device is set to the wrong player, or isn\'t yours. Your islands stay saved.</p><p><button class="btn ghost" id="logOut">Log out on this device</button></p>' : db && !db.local ? '<h3>Switch island</h3><p class="small">Go back to the first screen to join a different island. This one stays saved.</p><p><button class="btn ghost" id="leave">Switch island</button></p>' : ''}`, 'menu');
   $('#copyCode').onclick = () => { navigator.clipboard?.writeText(onSite() ? siteLink() : fmtCode(CODE)).then(() => toast(onSite() ? 'Link copied' : 'Code copied'), () => toast('Copy not allowed, read it out instead')); };
   $('#menuHow').onclick = () => howToPlay(); $('#editMe').onclick = () => openCreator(false);
-  tabify($('#mBody'), [['island', 'Island', ['Map', 'Scrapbook', 'Weather', 'How to play']], ['people', 'People', ['You', 'Play on another phone', 'Villagers']], ['settings', 'Settings', ['Your save', 'Language', 'Sound', 'Music', 'Nature sounds', 'Controls', 'View', 'Time of day', 'Notifications', 'On your phone', 'Log out', 'Switch island']]], () => menuTab, t => { menuTab = t; });
+  tabify($('#mBody'), [['island', 'Island', ['Map', 'Scrapbook', 'Weather', 'How to play']], ['people', 'People', ['You', 'Play on another phone', 'Villagers']], ['settings', 'Settings', ['Your save', 'Language', 'Sound', 'Volume', 'Controls', 'View', 'Time of day', 'Notifications', 'On your phone', 'Log out', 'Switch island']]], () => menuTab, t => { menuTab = t; });
   $('#mBody').onclick = e => { // assigned, not added: the menu redraws itself, and added listeners would pile up
     const c = e.target.closest('[data-ctl]'); if (c) { settings.controls = c.dataset.ctl; saveSettings(); applyControls(); openMenu(); }
     const zm = e.target.closest('[data-zm]'); if (zm) { if (zm.dataset.zm === 'full') { closeModal(); goFull(); } else zoomBy(+zm.dataset.zm); return; }
     const nu = e.target.closest('[data-nudge]'); if (nu) { nudgeSet(nu.dataset.nudge === 'true'); return; }
-    const mu = e.target.closest('[data-mus]'); if (mu) { settings.music = mu.dataset.mus; saveSettings(); if (settings.music !== 'off' && SND && !SND.song) SND.nextSong = 0; openMenu(); return; }
-    const am = e.target.closest('[data-amb]'); if (am) { settings.amb = am.dataset.amb === 'true'; saveSettings(); openMenu(); return; }
     const sn = e.target.closest('[data-snd]'); if (sn) { settings.sound = sn.dataset.snd === 'true'; saveSettings(); if (settings.sound) { audioOn(); sfx('pickup'); } openMenu(); return; }
     const tm = e.target.closest('[data-time]'); if (tm) { setClock(tm.dataset.time); openMenu(); }
   };
@@ -5480,8 +5481,17 @@ function openMenu() {
 }
 let menuTab = 'island';
 // Sound is the main switch, so music and nature only show while it is on
-const soundChips = () => `<h3>Sound</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${(settings.sound !== false) === v ? ' sel' : ''}" data-snd="${v}">${l}</button>`).join('')}</div>${settings.sound === false ? '' : `<h3>Music</h3><div class="chips">${[['off', 'Off'], ['quiet', 'Quiet'], ['on', 'On']].map(([v, l]) => `<button class="chip${(settings.music || 'on') === v ? ' sel' : ''}" data-mus="${v}">${l}</button>`).join('')}</div><p class="small">Tunes play now and then, with quiet gaps in between.</p>
-  <h3>Nature sounds</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${(settings.amb !== false) === v ? ' sel' : ''}" data-amb="${v}">${l}</button>`).join('')}</div><p class="small">Birds, the sea, wind and crickets at night.</p>`}`;
+const soundChips = () => `<h3>Sound</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${(settings.sound !== false) === v ? ' sel' : ''}" data-snd="${v}">${l}</button>`).join('')}</div>${volRows()}`;
+// ---- volumes, each on its own slider and only for this device. The partner's voice goes past 100% (voice.js lifts and limits it)
+const VOLS = { sfx: 'Sounds', mus: 'Music', amb: 'Nature' };
+const volRow = (id, l, v, max) => `<label class="vol"><span>${l}</span><input type="range" min="0" max="${max}" step="5" value="${v}" data-vol="${id}"><b>${v}%</b></label>`;
+function volRows() { const V = window.__voice, game = settings.sound !== false; if (!V && !game) return '';
+  return `<h3>Volume</h3><div class="vols">${V ? volRow('voice', `${esc(partnerName())}'s voice`, Math.round(V.vol() * 100), 300) : ''}${game ? Object.keys(VOLS).map(k => volRow(k, VOLS[k], volOf(k), 100)).join('') : ''}</div>${V ? `${game ? `<p class="small">Quieten the game while they talk</p><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${(settings.duck !== false) === v ? ' sel' : ''}" data-duck="${v}">${l}</button>`).join('')}</div>` : ''}<p class="small">On a phone, its own volume buttons change voices too, while voice chat is on.</p>` : ''}`; }
+document.addEventListener('input', e => { const id = e.target.dataset && e.target.dataset.vol; if (!id) return; const v = +e.target.value; e.target.parentElement.querySelector('b').textContent = v + '%';
+  if (id === 'voice') return void (window.__voice && __voice.setVol(v / 100)); settings.vol = { ...(settings.vol || {}), [id]: v }; if (id === 'mus') { settings.music = v ? 'on' : 'off'; if (v && SND && !SND.song) SND.nextSong = 0; } if (id === 'amb') settings.amb = v > 0; saveSettings(); });
+document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.vol === 'sfx') sfx('pickup'); });
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-duck]'); if (!b) return; settings.duck = b.dataset.duck === 'true'; saveSettings(); for (const c of b.parentElement.children) c.classList.toggle('sel', c === b); });
+window.islVolume = () => { if (openPanel === 'volume') return closeModal(); modal('Volume', volRows(), 'volume'); const h = $('#mBody h3'); if (h) h.remove(); };
 const saveLine = () => db && db.local ? 'The island saves by itself, on this device only.' : `The island saves by itself, online, and is shared with your partner.${ROOM ? '' : ' You are not connected live right now, so you may not see each other walking about.'}`;
 // notifications (site only): the nudges home.js sends when a present, letter or list item arrives
 const nudgeChips = () => { const N = window.islNudge; if (!onSite() || !N || !N.can()) return ''; const on = N.on(); return `<h3>Notifications</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${on === v ? ' sel' : ''}" data-nudge="${v}">${l}</button>`).join('')}</div><p class="small">A nudge on this device when your partner leaves you a present, writes, adds to your list or arrives on the island.</p>`; };
