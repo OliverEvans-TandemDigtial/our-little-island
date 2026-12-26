@@ -300,6 +300,8 @@
     "A present for you: {0}": "Un regalo per te: {0}",
     "♥ {0} hearts with {1}! A little gift is in your pocket.": "♥ {0} cuori con {1}! C'è un regalino nella tua tasca.",
     "♥ {0} heart with {1}! A little gift is in your pocket.": "♥ {0} cuore con {1}! C'è un regalino nella tua tasca.",
+    "{0} is thinking": "{0} sta pensando",
+    "Villagers' replies are written by Google's AI. What you type is sent to Google, so leave private things out.": "Le risposte degli abitanti sono scritte dall'IA di Google. Quello che scrivi viene inviato a Google, quindi non scrivere cose private.",
     "Say something back...": "Rispondi qualcosa...",
     "Say": "Di'",
     "{0} of 5 hearts": "{0} cuori su 5",
