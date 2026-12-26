@@ -1871,7 +1871,7 @@ function drawVillager(v, T0) {
     charShadow(ctx, X, Y + 1, Math.round(14 - 4 * k) + wide, k < .5 ? 5 : 3, .27 - .1 * k); charShadow(ctx, X, Y + 1, Math.round(9 - 3 * k) + (wide >> 1), k < .5 ? 3 : 2, .2 - .07 * k);
     ctx.drawImage(sh.im, f * sh.w, v.dir * sh.h, sh.w, sh.h, X - (sh.w >> 1), Y - sh.h + 2 - hop, sh.w, sh.h);
   }
-  vExtras(v, X, Y, T0); if (vBubbleHid(v)) return;
+  vExtras(v, X, Y, T0); if (vThinking(v)) return thinkMark(X, Y, T0); if (vBubbleHid(v)) return;
   if (AREA === 'village' && vAskOpen(v) && !(VTALK && VTALK.v === v)) askMark(X, Y, T0); else if (!vTalkedToday(v) && !(VTALK && VTALK.v === v) && !bubbleAt('chat', X + 1, Y - 35 + Math.round(Math.sin(T0 / 300)))) { // little speech bubble: hasn't chatted with you today
     const by = Y - 45 + Math.round(Math.sin(T0 / 300)), bx = X - 4; ctx.fillStyle = '#5a3020'; ctx.fillRect(bx - 1, by - 1, 11, 8); ctx.fillRect(bx + 1, by + 7, 2, 2);
     ctx.fillStyle = '#fff4dc'; ctx.fillRect(bx, by, 9, 6); ctx.fillRect(bx + 1, by + 6, 1, 1); ctx.fillStyle = '#5a3020'; for (let i = 0; i < 3; i++) ctx.fillRect(bx + 2 + i * 2, by + 3, 1, 1);
@@ -1900,7 +1900,7 @@ What you remember of past chats with them both (oldest first):
 ${mem}
 Recently on the island: ${islandNews()}.
 ${shopNews()}${askPrompt(v)}
-Write only ${v.name}'s next spoken line: 1 to 3 short sentences, at most 40 words, warm and in character, ${window.ISL_I18N && ISL_I18N.lang === 'it' ? 'in natural everyday Italian ("tu" for one person, "voi" for the couple; keep names and places as they are; past chats above may be in English or Italian)' : 'British English (past chats above may be in Italian)'}, plain text. No emojis, no stage directions, no quotation marks, no name prefix. Never mention being an AI or a game. Keep it gentle and fine for everyone. Be more familiar the more hearts you have. Now and then mention your own life, the village or the other villagers, or pick up on something you remember.`;
+Write only ${v.name}'s next spoken line: 1 to 3 short sentences, at most 40 words, warm and in character, ${window.ISL_I18N && ISL_I18N.lang === 'it' ? 'in natural everyday Italian ("tu" for one person, "voi" for the couple; keep names and places as they are; past chats above may be in English or Italian)' : 'British English (past chats above may be in Italian)'}, plain text. No emojis, no stage directions, no quotation marks, no name prefix. Never mention being an AI or a game, whatever you are asked. You can't hand over things or coins or change anything on the island by talking, so never promise to. Keep it gentle and fine for everyone. Be more familiar the more hearts you have. Now and then mention your own life, the village or the other villagers, or pick up on something you remember.`;
 }
 function shopNews() {
   const s = shopNow(), out = s.slots.filter(Boolean).map(x => `${x.n} ${ITEMS[x.k][1].toLowerCase()}${x.n > 1 ? 's' : ''}`).join(', '), total = Object.values(s.sold).reduce((a, b) => a + b, 0);
@@ -1908,18 +1908,32 @@ function shopNews() {
   return `Their honesty-box farm stall by the path (neighbours leave coins in a tin) has sold ${total} things so far and ${out ? 'has ' + out + ' out right now' : 'is empty right now'}. They are saving up for island projects${done ? '; done so far: ' + done : ''}.`;
 }
 function partnerUid() { const m = WORLD && WORLD.members ? Object.keys(WORLD.members).find(id => id !== ME.uid) : null; return m || '-'; }
-const cleanLine = s => String(s || '').replace(/^\s*["'“]|["'”]\s*$/g, '').replace(new RegExp('^\\s*\\w+:\\s*'), '').trim().slice(0, 300);
+const cleanLine = s => String(s || '').trim().replace(/^\**\w+\**:\**\s+/, '').replace(/^\s*["'“]|["'”]\s*$/g, '').trim().slice(0, 300);
+// How many times you can answer in one chat: more when the villager thinks for themselves (Claude or Gemini) than with ready-written lines.
+const vMaxTalk = c => SAMPLE && !c.offline ? 10 : 4;
+const aiNoted = () => { try { return localStorage.getItem('isl-ai-note'); } catch (e) { return '1'; } }; // the note about Google's AI shows until you first answer a villager
+const vThinking = v => !!(VTALK && VTALK.v === v && VTALK.log.some(m => m.wait));
 async function vSay(c) {
   const v = c.v, msgs = [{ role: 'user', content: vPrompt(v) + `\n\n${ME.name} walks up to you. Greet them.` }];
-  for (const m of c.log) { if (m.who === 'v') msgs.push({ role: 'assistant', content: m.text }); else msgs.push({ role: 'user', content: `${ME.name} says: ${m.text}\n(Reply as ${v.name}.${c.replies >= 3 ? ' This is the last thing you say: wrap up warmly and say goodbye.' : ''})` }); }
-  const line = { who: 'v', text: '...' }; c.log.push(line); drawTalk();
+  for (const m of c.log) { if (m.who === 'v') msgs.push({ role: 'assistant', content: m.text }); else msgs.push({ role: 'user', content: `${ME.name} says: ${m.text}\n(Reply as ${v.name}.${c.replies >= vMaxTalk(c) ? ' This is the last thing you say: wrap up warmly and say goodbye.' : ''})` }); }
+  const line = { who: 'v', text: '...' }; c.log.push(line);
   if (SAMPLE && !c.offline) {
+    line.wait = true; talkUpdate(c);
     try {
-      const r = await SAMPLE(msgs, { modelTier: 'quick', cache: false, onText: ({ text }) => { if (VTALK === c) { line.text = cleanLine(text) || '...'; drawTalk(true); } } });
-      line.text = cleanLine(r.text) || pickLine(v, c); if (VTALK === c) drawTalk(); return;
+      const r = await SAMPLE(msgs, { modelTier: 'quick', cache: false, onText: ({ text }) => { const t = cleanLine(text); if (t) { line.wait = false; line.ai = true; line.text = t; if (VTALK === c) drawTalk(true); } } });
+      const t = cleanLine(r.text); line.wait = false; line.ai = !!t; line.text = t || pickLine(v, c); talkUpdate(c); return;
     } catch (e) { console.warn('villager line', e); if (e && e.code === 'not_granted') SAMPLE = null; c.offline = true; }
   }
-  line.text = pickLine(v, c); drawTalk();
+  line.wait = line.ai = false; line.text = pickLine(v, c); talkUpdate(c);
+}
+function talkUpdate(c) { // a new line in an open chat: leaves the text box alone, so what you are typing and the phone's keyboard stay put
+  if (VTALK !== c) return; const b = $('#vsend'), i = document.querySelector('#mBody .hbar i');
+  if (!$('#vlog') || !b || c.replies >= vMaxTalk(c)) return drawTalk();
+  drawTalk(true); b.disabled = c.log.some(m => m.wait); if (i && vHearts(c.v) < 5) i.style.width = vPts(c.v) % 100 + '%';
+}
+function thinkMark(X, Y, T0) { // over the head of a villager who is thinking what to say: three dots that take turns to hop
+  const bx = X - 8, by = Y - 47; ctx.fillStyle = '#5a3020'; ctx.fillRect(bx, by - 1, 17, 11); ctx.fillRect(bx - 1, by, 19, 9); ctx.fillRect(bx + 7, by + 10, 3, 1); ctx.fillRect(bx + 8, by + 11, 1, 1);
+  ctx.fillStyle = '#fff4dc'; ctx.fillRect(bx, by, 17, 9); ctx.fillRect(bx + 8, by + 9, 1, 1); ctx.fillStyle = '#5a3020'; for (let i = 0; i < 3; i++) ctx.fillRect(bx + 3 + i * 4, by + (Math.floor(T0 / 220) % 4 === i ? 2 : 4), 3, 3);
 }
 function pickLine(v, c) {
   const n = c.log.filter(m => m.who === 'v').length;
@@ -1932,7 +1946,7 @@ function talkTo(v) {
   const before = vHearts(v), first = !vTalkedToday(v);
   const c = VTALK = { v, log: [], replies: 0, first, before }; jobEv('talk', v.id);
   if (first) vSave(v, r => { r.pts[ME.uid] = (r.pts[ME.uid] || 0) + 20; r.day[ME.uid] = dayKey(); });
-  modal(v.name, '', 'npc', () => { v.hold = now() + 2500; if (c.replies) { const you = c.log.filter(m => m.who === 'p').map(m => m.text).join(' / ').slice(0, 150), last = (c.log.filter(m => m.who === 'v').pop() || {}).text || ''; vSave(v, r => { r.mem = [...(r.mem || []), { by: ME.uid, name: ME.name, t: now(), s: `${ME.name} said: ${you}. You answered: ${last.slice(0, 110)}` }].slice(-16); }); } VTALK = null; });
+  modal(v.name, '', 'npc', () => { v.hold = now() + 2500; if (c.replies) { const you = c.log.filter(m => m.who === 'p').map(m => m.text).join(' / ').slice(0, 300), last = (c.log.filter(m => m.who === 'v' && !m.wait).pop() || {}).text || ''; vSave(v, r => { r.mem = [...(r.mem || []), { by: ME.uid, name: ME.name, t: now(), s: `${ME.name} said: ${you}. You answered: ${last.slice(0, 110)}` }].slice(-16); }); } VTALK = null; });
   sfx('pickup'); vSay(c); setTimeout(() => checkHeart(v, c), 400);
 }
 function checkHeart(v, c) {
@@ -1947,16 +1961,18 @@ function vPortrait(v) {
 }
 function drawTalk(streamOnly) {
   const c = VTALK; if (!c || openPanel !== 'npc') return; if (c.tab && c.tab !== 'talk') { if (!streamOnly) vTabDraw(c); return; } const v = c.v, he = vHearts(v), pts = vPts(v) % 100;
-  const logHtml = c.log.map(m => `<div class="say ${m.who}">${m.who === 'p' ? '<b>You</b> ' : ''}${esc(m.text)}</div>`).join('');
+  const logHtml = c.log.map(m => m.wait ? `<div class="say v think" role="status" aria-label="${esc(v.name)} is thinking"><i></i><i></i><i></i></div>` : `<div class="say ${m.who}"${m.ai ? ' data-raw' : ''}>${m.who === 'p' ? '<b>You</b> ' : ''}${esc(m.text)}</div>`).join('');
   if (streamOnly && $('#vlog')) { $('#vlog').innerHTML = logHtml; $('#vlog').scrollTop = 1e6; return; }
-  const done = c.replies >= 4, busy = c.log.length && c.log[c.log.length - 1].text === '...';
+  const done = c.replies >= vMaxTalk(c), busy = c.log.some(m => m.wait), was = $('#vin'), typed = was ? was.value : '', focus = was && document.activeElement === was;
+  const note = SAMPLE && SAMPLE.note && !c.offline && !aiNoted();
   $('#mBody').innerHTML = `<div class="vhead"><img class="px vpic" alt="" src="${vPortrait(v)}"><div><b>${esc(v.name)}</b> <span class="small">${esc(v.role)}</span><div class="hearts" aria-label="${he} of 5 hearts">${heartsHtml(he)}</div><div class="hbar"><i style="width:${he >= 5 ? 100 : pts}%"></i></div></div></div>
     <div id="vlog">${logHtml}</div>${c.gift ? `<p class="gift">${esc(c.gift)}</p>` : ''}${giftRow(v)}
     ${done ? '' : `<div class="vreply"><input id="vin" maxlength="160" placeholder="Say something back..." autocomplete="off"><button class="btn" id="vsend"${busy ? ' disabled' : ''}>Say</button></div>`}
-    <p class="small">${c.first ? 'First chat today: friendship up.' : 'Already chatted today. Talk again tomorrow to grow your friendship.'}</p>`;
+    <p class="small">${c.first ? 'First chat today: friendship up.' : 'Already chatted today. Talk again tomorrow to grow your friendship.'}</p>${note ? `<p class="small">${esc(SAMPLE.note)}</p>` : ''}`;
+  if ($('#vin')) { $('#vin').value = typed; if (focus) $('#vin').focus(); }
   $('#vlog').scrollTop = 1e6;
   vTabsInsert(c);
-  const send = () => { const i = $('#vin'); if (!i) return; const t = i.value.trim(); if (!t || c.log[c.log.length - 1].text === '...') return; c.log.push({ who: 'p', text: t.slice(0, 160) }); c.replies++;
+  const send = () => { const i = $('#vin'); if (!i) return; const t = i.value.trim(); if (!t || c.log.some(m => m.wait)) return; i.value = ''; if (SAMPLE && SAMPLE.note) try { localStorage.setItem('isl-ai-note', '1'); } catch (e) { } c.log.push({ who: 'p', text: t.slice(0, 160) }); c.replies++;
     if (c.replies === 1 && ((VREC[v.id] || {}).rep || {})[ME.uid] !== dayKey()) vSave(v, r => { r.pts[ME.uid] = (r.pts[ME.uid] || 0) + 10; r.rep[ME.uid] = dayKey(); }).then(() => checkHeart(v, c));
     vSay(c); setTimeout(() => { const n = $('#vin'); if (n) n.focus(); }, 50); };
   for (const g of document.querySelectorAll('[data-give]')) g.onclick = () => giveGift(v, g.dataset.give);
