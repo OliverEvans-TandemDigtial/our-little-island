@@ -1163,14 +1163,14 @@ function perform(tg) {
         sfx('chop'); if (hits[o.id] >= need) { hits[o.id] = 0; if (st.mode === 'stump') { setRemoved('s:' + o.id, t); dropItems('wood', 1, o.x, o.y - 4); logEv('clear'); } else { const dir = P.x < o.x ? 1 : -1; FALLS.push({ k: st.k, x: o.x, y: o.y, dir, t }); setRemoved(o.id, t); setTimeout(() => { sfx('fall'); dropItems('wood', 3 + toolExtra('axe'), o.x + dir * 18, o.y - 2, dir); if (o.apple) dropItems('apple', 1, o.x + dir * 26, o.y - 2, dir); sapDrop(o, dir); }, 720); logEv('chop'); } }
         return;
       }
-      if (o.apple && st.mode === 'tree') { const last = REMOVED['a:' + o.id] || 0; if ((t - last) / DAY >= 1) { setRemoved('a:' + o.id, t); give('apple', 2); shake[o.id] = t; logEv('apple'); } else toast('No ripe apples yet, try tomorrow'); return; }
+      if (o.apple && st.mode === 'tree') { const last = REMOVED['a:' + o.id] || 0; if ((t - last) / DAY >= 1) { setRemoved('a:' + o.id, t); give('apple', 2); liveGot('apple', 2, o.x, o.y - 20); shake[o.id] = t; logEv('apple'); } else toast('No ripe apples yet, try tomorrow'); return; }
       return toast(st.mode === 'stump' ? 'Use the axe to clear the stump' : 'Use the axe to chop');
     }
     if (o.kind === 'rock') { if (tool !== 'pick') return toast('Use the pickaxe'); hits[o.id] = (hits[o.id] || 0) + 1; shake[o.id] = t; sfx('clink'); if (hits[o.id] >= toolHp('pick', o.hp)) { hits[o.id] = 0; setRemoved(o.id, t); if (['copper', 'iron', 'gem'].includes(o.drop[0])) jobEv('ore'); dropItems(o.drop[0], (o.drop[1] || 1) + toolExtra('pick'), o.x, o.y - 3); sfx('crumble'); logEv('mine'); } return; }
     if (o.kind === 'log') { if (tool !== 'axe') return toast('Use the axe'); hits[o.id] = (hits[o.id] || 0) + 1; shake[o.id] = t; sfx('chop'); if (hits[o.id] >= toolHp('axe', o.hp)) { hits[o.id] = 0; setRemoved(o.id, t); dropItems(o.drop[0], o.drop[1] || 1, o.x, o.y - 3); } return; }
     if (o.kind === 'weed' || o.kind === 'flower' || o.kind === 'twig' || o.kind === 'shell') {
       if (o.kind === 'weed' && !['hand', 'scythe', 'hoe'].includes(tool)) return toast('Pull it by hand or use the scythe');
-      setRemoved(o.id, t); give(...o.drop); if (o.kind === 'weed') logEv('weed'); return;
+      setRemoved(o.id, t); give(...o.drop); liveGot(o.drop[0], o.drop[1] || 1, o.x, o.y - 4); if (o.kind === 'weed') logEv('weed'); return;
     }
     if (o.kind === 'grass') return;
     return;
@@ -1204,7 +1204,7 @@ function perform(tg) {
   }
   if (tool === 'hand' || tool === 'scythe') {
     if (info && info.shut) return toast(moonShut());
-    if (info && info.ready) { const n = (CROPS[p.crop].yield || 1) + (Math.random() < .1 ? 1 : 0); P.pull = t; FX.push({ type: 'pop', k: 'crop/' + p.crop, n, x: (tx + .5) * T, y: (ty + 1) * T - 3, t }); sfx('pop'); give(p.crop, n, true); return writePlot(key, { t: 1, wu: p.wu || 0, by: ME.uid }, 'harvest', p.crop); }
+    if (info && info.ready) { const n = (CROPS[p.crop].yield || 1) + (Math.random() < .1 ? 1 : 0); P.pull = t; FX.push({ type: 'pop', k: 'crop/' + p.crop, n, x: (tx + .5) * T, y: (ty + 1) * T - 3, t }); sfx('pop'); give(p.crop, n, true); liveGot(p.crop, n, (tx + .5) * T, (ty + 1) * T - 3); return writePlot(key, { t: 1, wu: p.wu || 0, by: ME.uid }, 'harvest', p.crop); }
     if (info && info.dead) return writePlot(key, { t: 1, wu: p.wu || 0, by: ME.uid }, 'clear');
     if (info) return toast(info.wet ? 'Growing nicely' : 'Thirsty! Use the watering can');
   }
@@ -1251,16 +1251,17 @@ async function connectRoom() {
     others.sort((a, b) => b.updatedAt - a.updatedAt);
     const p = others[0];
     if (!p) { if (PART) { toast((PART.name || 'Your partner') + ' left the island'); } PART = null; updatePartnerUI(); return; }
-    const pr = p.presence;
+    const pr = liveTimes(p.peer, p.presence);
     if (!PART || PART.peer !== p.peer) { PART = { peer: p.peer, rx: pr.x, ry: pr.y, anim: 0 }; toast((pr.name || 'Your partner') + ' is here'); }
     const pa = ['village', 'woods', 'cove', 'meadow', 'hills'].includes(pr.a) || (isRoom(String(pr.a)) && AREA_NAME[pr.a]) ? pr.a : 'island'; if (PART.area && PART.area !== pa && !FERRY.ride) toast((pr.name || 'Your partner') + (isRoom(pa) ? ' went into ' + AREA_NAME[pa] : isRoom(PART.area) ? ' came back out' : pa === 'village' ? (PART.area === 'island' ? ' took the ferry to Larkhaven' : ' went to Larkhaven') : AREA_EXTRA[pa] ? ' went to ' + AREA_EXTRA[pa] : ' went home to the island')); if (PART.area !== pa) { PART.rx = +pr.x || 0; PART.ry = +pr.y || 0; }
     Object.assign(PART, { area: pa, x: +pr.x || 0, y: +pr.y || 0, dir: (pr.d | 0) % 4, moving: !!pr.m, look: pr.look, name: String(pr.name || 'Partner').slice(0, 20), uid: pr.uid, hold: pr.hold || null, hugT: +pr.hug || 0, pushT: +pr.pu || 0, fish: pr.fi || null, kissT: +pr.ks || 0, emote: pr.em || null, tool: pr.tool, swing: +pr.sw || 0, sb: pr.sb || null, netT: +pr.nt || 0, mm: Math.min(5, pr.mm | 0), passT: +pr.mp || 0, fd: !/^find\/[a-z]+$/.test(pr.fd || '') ? null : PART.fd && PART.fd.k === pr.fd ? PART.fd : { k: pr.fd, t: now() }, fr: pr.fr && typeof pr.fr === 'object' ? { s: String(pr.fr.s), x: +pr.fr.x || 0, y: +pr.fr.y || 0 } : null, fc: !!pr.fc, ld: pr.ld && typeof pr.ld === 'object' && FARMD.a[pr.ld.id] ? { id: String(pr.ld.id), x: +pr.ld.x || 0, y: +pr.ld.y || 0, f: !!pr.ld.f, m: !!pr.ld.m } : null });
+    liveIn(pr);
     updatePartnerUI();
   }, e => console.warn('room peers', e));
 }
 function sendPresence() {
   if (!ROOM) return; const t = now(); if (t - presT < 90) return;
-  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null, nt: P.netT || 0, mm: malPres(), mp: P.passT || 0, fd: P.fd ? P.fd.k : null, fr: FERRY.ride && !ARRIVE ? { s: FERRY.ride.stage, x: Math.round(FERRY.ride.sx), y: Math.round(FERRY.ride.sy) } : null, fc: ferryHere() && (FERRY.onDeck || Date.now() < FERRY.calledUntil) ? 1 : 0, ld: LEAD ? { id: LEAD.id, x: Math.round(LEAD.x), y: Math.round(LEAD.y), f: LEAD.flip ? 1 : 0, m: LEAD.moving ? 1 : 0 } : null };
+  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null, nt: P.netT || 0, mm: malPres(), mp: P.passT || 0, fd: P.fd ? P.fd.k : null, fr: FERRY.ride && !ARRIVE ? { s: FERRY.ride.stage, x: Math.round(FERRY.ride.sx), y: Math.round(FERRY.ride.sy) } : null, fc: ferryHere() && (FERRY.onDeck || Date.now() < FERRY.calledUntil) ? 1 : 0, ld: LEAD ? { id: LEAD.id, x: Math.round(LEAD.x), y: Math.round(LEAD.y), f: LEAD.flip ? 1 : 0, m: LEAD.moving ? 1 : 0 } : null, pl: P.pull || 0, vt: liveTalk(), ac: liveOut() };
   const s = JSON.stringify(pr); if (s === lastPres) return; lastPres = s; presT = t;
   ROOM.presence(pr).catch(() => { });
 }
@@ -1449,7 +1450,7 @@ const FX = [], FALLS = [], DROPS = [], JIG = {};
 function drawFX(T0) {
   mowTick(T0);
   for (let i = FX.length - 1; i >= 0; i--) {
-    const f = FX[i], e = T0 - f.t; if (e > 1400) { FX.splice(i, 1); continue; }
+    const f = FX[i], e = T0 - f.t; if (e > (f.life || 1400)) { FX.splice(i, 1); continue; } if (f.type === 'got') { drawGot(f, e); continue; }
     if (f.type === 'pop') {
       const im = IMG[f.k]; if (!im) continue;
       // the vegetable jumps out of the soil in an arc to above the player's head, then the count floats up
@@ -1490,7 +1491,7 @@ function drawDrop(d, T0) {
 }
 function collectDrops(T0) { // walk over (or near) to pick up; anything left lying around for 30s comes to you
   for (let i = DROPS.length - 1; i >= 0; i--) { const d = DROPS[i], e = T0 - d.t; if (e < 500) continue; const x = d.x + d.vx * .5;
-    if (Math.hypot(x - P.x, d.y - P.y - 4) < 13 || e > 30000) { DROPS.splice(i, 1); give(d.item, 1, true); sfx('pickup'); FX.push({ type: 'plus', n: 1, t: T0 }); } }
+    if (Math.hypot(x - P.x, d.y - P.y - 4) < 13 || e > 30000) { DROPS.splice(i, 1); give(d.item, 1, true); liveGot(d.item, 1); sfx('pickup'); FX.push({ type: 'plus', n: 1, t: T0 }); } }
 }
 
 // ---------- sounds: made live with WebAudio (no files), so they're tiny and tweakable
@@ -1845,6 +1846,7 @@ function updateVillagers(dt) {
   const t = now(), here = vHere(), vis = AREA === 'island' ? visitor() : null;
   if (AREA !== 'village' && !vis) { for (const v of VILLAGERS) v.here = false; return; } // they live in Larkhaven, and visit the island on some days
   for (const v of VILLAGERS) {
+    if (vPinned(v)) continue;
     if (!here || (vis && vis[0] !== v.id) || (v.hours && !vHours(v))) { v.here = false; continue; }
     const s = vis ? vSched(v.isl || (v.isl = { anchor: vis[1](), r: 3, seed: v.seed }), t) : (stallWalk(v, t) || vOwnPlace(v, t) || vSched(v, t)); if (s.in) { v.here = false; v.home = true; continue; } v.home = false;
     if (vis && !v.here) toast(`${v.name} ${vis[2]}`);
@@ -2871,7 +2873,7 @@ function ferryStep(dt) {
     const a = t - R.t0;
     if (R.stage === 'out') { if (a > 1500 && !R.splash) { R.splash = 1; sfx('water', .5); } if (ferryLeave(a)) { R.stage = 'swap'; R.t0 = t; const d = FERRY_DOCK[R.to]; travel(R.to, [d.tx + R.rx, d.ty + R.ry, 1]); } }
     else if (R.stage === 'swap') { if (AREA === R.to) { FERRY.area = AREA; FERRY.vis = 'here'; FERRY.dx = FERRY_FAR; FERRY.s = -1; if (!travelling) { R.stage = 'in'; R.t0 = t; } } }
-    else if (R.stage === 'in') { if (a > 3000 && !R.rang) { R.rang = 1; FERRY.ring = t; sfx('bell', .5); } if (ferryArrive(a)) { FERRY.ride = null; FERRY.plank = 1; FERRY.anchor = 4; FERRY.asked = true; FERRY.onDeck = true; if (!walkablePx(P.x, P.y)) { const [x0, y0] = ferryXY(); P.x = x0 + 80 + (60 - 80) * FERRY.s; P.y = y0 + 56; } FERRY.calledUntil = Date.now() + 60000; toast(AREA === 'village' ? 'Larkhaven. Mind the gangplank!' : 'Home to the island'); } }
+    else if (R.stage === 'in') { if (a > 3000 && !R.rang) { R.rang = 1; FERRY.ring = t; sfx('bell', .5); liveAct('b', { w: 'in' }); } if (ferryArrive(a)) { FERRY.ride = null; FERRY.plank = 1; FERRY.anchor = 4; FERRY.asked = true; FERRY.onDeck = true; if (!walkablePx(P.x, P.y)) { const [x0, y0] = ferryXY(); P.x = x0 + 80 + (60 - 80) * FERRY.s; P.y = y0 + 56; } FERRY.calledUntil = Date.now() + 60000; toast(AREA === 'village' ? 'Larkhaven. Mind the gangplank!' : 'Home to the island'); } }
     if (FERRY_DOCK[AREA]) { const [x0, y0] = ferryXY(); P.x = x0 + 80 + (R.sx - 80) * FERRY.s; P.y = y0 + R.sy; P.dir = FERRY.s > 0 ? 2 : 1; }
     P.tasks = []; P.path = null; return true;
   }
@@ -2902,7 +2904,7 @@ function ferryRide() {
   const fits = (a, b) => [[-4, -2], [4, -2], [-4, 3], [4, 3]].every(([ex, ey]) => b + ey <= 64 && ferryDeck(a - ex * FERRY.s, b + ey));
   if (!fits(sx, sy)) { sx = 60; sy = 56; }
   const mate = PART && partHere() ? PART.fr : null; if (mate && Math.hypot(mate.x - sx, mate.y - sy) < 11) { const o = [-14, 14].find(o => fits(mate.x + o, mate.y)); if (o) { sx = mate.x + o; sy = mate.y; } } // side by side, not on top of each other
-  FERRY.ride = { stage: 'out', t0: now(), to: d.to, rx, ry, sx, sy }; FERRY.ring = now(); sfx('bell', .6); P.hold = null;
+  FERRY.ride = { stage: 'out', t0: now(), to: d.to, rx, ry, sx, sy }; FERRY.ring = now(); sfx('bell', .6); liveAct('b', { w: 'off' }); P.hold = null;
 }
 function ferryPier() { // the boards at the berth: when the boat is away, ring for Bram
   if (FERRY.vis === 'here' || FERRY.vis === 'in' || FERRY.ride) return; ferryPrompt();
@@ -2966,7 +2968,7 @@ function ferryPrompt() {
   modal("Bram's ferry", `<p>${intro}</p>${table}<button class="btn" id="ferryGo" style="width:100%">${f.docked && !f.night ? go : 'Ring the bell'}</button>`, 'ferry');
   $('#ferryGo').onclick = () => {
     if (f.docked && !f.night) { closeModal(); return travel(toVillage ? 'village' : 'island'); }
-    const b = $('#ferryGo'); b.disabled = true; sfx('bell'); let n = 6; b.textContent = 'Bram is rowing over... ' + n;
+    const b = $('#ferryGo'); b.disabled = true; sfx('bell'); liveAct('b', { w: 'ring' }); let n = 6; b.textContent = 'Bram is rowing over... ' + n;
     const iv = setInterval(() => { n--; if (openPanel !== 'ferry') return clearInterval(iv); if (n > 0) { b.textContent = 'Bram is rowing over... ' + n; return; } clearInterval(iv); closeModal(); if (ferryHere()) { FERRY.calledUntil = Date.now() + 5 * 60000; toast(f.night ? 'Bram yawns and brings the ferry round. "Only for you two."' : 'Here comes Bram\'s ferry.'); return; } toast(f.night ? 'Bram yawns. "Only for you two."' : 'Bram ties up at the dock.'); travel(toVillage ? 'village' : 'island'); }, 1000);
   };
 }
@@ -4140,7 +4142,7 @@ function openFarmB(id) {
     if (e.target.closest('#fbHay')) { const n = POCKET.hay || 0; if (!n) return; POCKET.hay = 0; savePocket(); farmWrite(d => { d.hay = d.hay || {}; d.hay[id] = (d.hay[id] || 0) + n; }); sfx('trough'); toast(n + ' hay in the trough'); setTimeout(feedTick, 300); return draw(); }
     if (e.target.closest('#fbOrder')) { if (s.purse < HAY_BUY.cost) return; shopWrite(d => { if (d.purse >= HAY_BUY.cost) d.purse -= HAY_BUY.cost; }); farmWrite(d => { d.hay = d.hay || {}; d.hay[id] = (d.hay[id] || 0) + HAY_BUY.n; }); sfx('coins'); toast(`Ned drops off ${HAY_BUY.n} hay at the ${b.name.toLowerCase()}`); setTimeout(feedTick, 300); return draw(); }
     if (e.target.closest('#fbCollect')) { const got = {}; farmWrite(d => { for (const [aid, a] of Object.entries(d.a)) { if (AKIND[a.k]?.home !== id) continue; const r = aReady(a, t); if (!r) continue; if (a.fed != null) a.made = 0; else { const base = Math.max(a.last || 0, a.born + GROW_DAYS * DAY); a.last = t - ((t - base) % DAY); } if (d === FARMD) { const it = AKIND[a.k].item; got[it] = (got[it] || 0) + r + (aHappy(a, t) ? 1 : 0); } } });
-      for (const [it, n] of Object.entries(got)) give(it, n); sfx('pickup'); if (got.milk) sfx('pail'); if (got.eggs) setTimeout(() => sfx('egg'), got.milk ? 900 : 60); if (got.wool) sfx('rustle'); jobEv('produce'); logEv('produce'); return draw(); }
+      for (const [it, n] of Object.entries(got)) { give(it, n); liveGot(it, n); } sfx('pickup'); if (got.milk) sfx('pail'); if (got.eggs) setTimeout(() => sfx('egg'), got.milk ? 900 : 60); if (got.wool) sfx('rustle'); jobEv('produce'); logEv('produce'); return draw(); }
     const by = e.target.closest('[data-buy]'); if (by) { const kk = by.dataset.buy, k = AKIND[kk]; if (s.purse < k.cost || aHome(id).length >= b.cap) return;
       const used = new Set(Object.values(FARMD.a).map(a => a.name)), name = k.names.find(n => !used.has(n)) || k.name + ' ' + (Object.keys(FARMD.a).length + 1), aid = kk + '-' + t.toString(36);
       shopWrite(d => { if (d.purse >= k.cost) d.purse -= k.cost; }); farmWrite(d => { d.a[aid] = { k: kk, name, born: t - GROW_DAYS * DAY, last: t, pet: 0, by: ME.uid }; });
@@ -5841,7 +5843,7 @@ function hook() {
 }
 function landCatch(k) {
   const f = FISHING; if (!f) return; const cm = fishSize(k), t = now();
-  const back = isFishKey(k) && fishKept() >= KEEP_FISH; if (!back) { give(k, 1, true); FX.push({ type: 'pop', k: ITEMS[k][0], n: 1, x: f.bx, y: f.by, t }); } sfx('pop'); splash(f.tx, f.ty);
+  const back = isFishKey(k) && fishKept() >= KEEP_FISH; if (!back) { give(k, 1, true); FX.push({ type: 'pop', k: ITEMS[k][0], n: 1, x: f.bx, y: f.by, t }); } liveGot(k, back ? 0 : 1, f.bx, f.by); sfx('pop'); splash(f.tx, f.ty);
   const res = isFishKey(k) ? fishRecord(k, cm, ME.uid, !back) : null; logEv('fish', k);
   const name = ITEMS[k][1];
   if (!res) toast(k === 'wood' ? 'A bit of driftwood' : k === 'fibre' ? 'A tangle of reeds' : k === 'seaglass' ? 'Sea glass! A smooth little treasure' : 'Just some ' + name.toLowerCase());
@@ -5955,7 +5957,7 @@ function potTap(wx, wy) {
   if (Math.max(Math.abs(tx - px), Math.abs(ty - py)) > 3) { toast('Walk closer to reach the pot'); return true; }
   faceTo(tx, ty);
   if (potReady(p)) { const r = Math.random(), k = r < .55 ? 'crab' : r < .7 ? 'plaice' : r < .85 ? 'herring' : 'seaweed', t = now();
-    give(k, 1, true); FX.push({ type: 'pop', k: ITEMS[k][0], n: 1, x: (tx + .5) * T, y: (ty + .5) * T, t }); sfx('pop'); splash(tx, ty);
+    give(k, 1, true); liveGot(k, 1, (tx + .5) * T, (ty + .5) * T); FX.push({ type: 'pop', k: ITEMS[k][0], n: 1, x: (tx + .5) * T, y: (ty + .5) * T, t }); sfx('pop'); splash(tx, ty);
     if (isFishKey(k)) { const cm = fishSize(k), res = fishRecord(k, cm, ME.uid); if (res.first) fishCheer(k, cm); else toast(`${ITEMS[k][1]} in the pot, ${cm} cm`); } else toast('Just seaweed in the pot');
     fishSave(d => { if (d.pots[id]) d.pots[id].t = t; }); logEv('pot'); return true; }
   if (potTapT.id === id && now() - potTapT.t < 2500) { fishSave(d => { delete d.pots[id]; }); give('crabpot', 1); splash(tx, ty); toast('Pot lifted out'); potTapT = { id: null, t: 0 }; return true; }
@@ -8773,5 +8775,79 @@ Object.assign(JOBPIC, { net: 'night/net', mallow: 'night/mallow-done', moonfl: '
 { const _md = momentsDraw; momentsDraw = function (T0) { nTry('sky', () => starSky(T0)); return _md(T0); }; }
 { const _up = update; update = function (dt) { _up(dt); nTry('net', mothStep); }; }
 // ==== end of evenings ====
+// ==== playing side by side (Dec 26): see and hear what your partner is doing ====
+// Everything rides on the live position messages. Moments are re-timed to this device's clock as they arrive: two phones never agree
+// to the split second, and a 300 ms swing stamped by the other phone's clock was already over (or still to come) when it got here.
+const LIVE = { peer: null, born: 0, raw: {}, loc: {}, seen: 0, seq: Date.now(), out: [] };
+const LIVE_T = ['hug', 'pu', 'sw', 'ks', 'nt', 'mp', 'pl'], liveFresh = () => now() - LIVE.born > 1500; // what they did before you met is old news
+function liveTimes(peer, raw) {
+  if (LIVE.peer !== peer) Object.assign(LIVE, { peer, born: now(), raw: {}, loc: {}, seen: 0 });
+  const at = (k, v) => { if (!v) return 0; if (LIVE.raw[k] !== v) { LIVE.raw[k] = v; LIVE.loc[k] = liveFresh() ? now() : 1; } return LIVE.loc[k]; }, pr = { ...raw };
+  for (const k of LIVE_T) pr[k] = at(k, +raw[k] || 0);
+  for (const k of ['em', 'sb']) if (raw[k] && typeof raw[k] === 'object') pr[k] = { ...raw[k], t: at(k, +raw[k].t || 0) };
+  return pr;
+}
+// ---- short events: a few seconds of them go out with every message, numbered, so one that is lost or merged still arrives once
+function liveAct(k, d) { if (!ROOM) return; LIVE.out.push({ i: ++LIVE.seq, k, a: AREA, t: now(), ...d }); if (LIVE.out.length > 24) LIVE.out.shift(); }
+function liveOut() { const t = now(); while (LIVE.out.length && t - LIVE.out[0].t > 3000) LIVE.out.shift(); return LIVE.out.map(({ t, ...e }) => e); }
+const liveGot = (item, n, x, y) => liveAct('g', { o: item, n, ...(x == null ? {} : { x: Math.round(x), y: Math.round(y) }) });
+function liveIn(pr) {
+  if (pr.pl > (PART.pull || 0)) PART.pull = pr.pl;
+  const vt = pr.vt; PART.vt = vt && typeof vt === 'object' && VBY[vt.v] ? { v: vt.v, x: +vt.x || 0, y: +vt.y || 0 } : null;
+  const L = (Array.isArray(pr.ac) ? pr.ac : []).filter(e => e && e.i > LIVE.seen).sort((a, b) => a.i - b.i); if (!L.length) return;
+  LIVE.seen = L[L.length - 1].i; if (!liveFresh() || !STARTED) return; for (const e of L) try { livePlay(e); } catch (x) { console.warn('live', x); }
+}
+const LIVE_SND = ['dig', 'plant', 'water', 'fill', 'chop', 'clink', 'crumble', 'fall', 'rustle', 'pop', 'swing', 'snip'];
+const liveVol = () => Math.max(0, 1 - Math.hypot(PART.x - P.x, PART.y - P.y) / 190) * .6; // their work gets quieter with distance
+function liveSfx(s) { const v = liveVol(); if (v > .04) sfx0(s, v); }
+function livePlay(e) {
+  if (e.k === 'b') return liveBell(e); if (e.a !== AREA || !partHere()) return;
+  const x = +e.x || 0, y = +e.y || 0;
+  if (e.k === 'n') { if (LIVE_SND.includes(e.s)) liveSfx(e.s); }
+  else if (e.k === 'w') splash0(x, y);
+  else if (e.k === 'k') shake[e.o] = now();
+  else if (e.k === 'f') { if (IMG[e.o]) { FALLS.push({ k: e.o, x, y, dir: e.d < 0 ? -1 : 1, t: now() }); setTimeout(() => { if (PART) liveSfx('fall'); }, 720); } }
+  else if (e.k === 'c') { FX.push({ type: 'arc', x, y, dir: (e.d | 0) % 4, t: now() }); liveSfx('swing'); }
+  else if (e.k === 'g' && ITEMS[e.o]) {
+    const n = Math.max(0, e.n | 0), t = now(), same = n && !e.x && FX.find(f => f.type === 'got' && f.o === e.o && f.n && t - f.t < 1200); // several pieces picked up in a row count up in one label
+    if (same) { same.n += n; same.t = t - 460; return; }
+    FX.push({ type: 'got', o: e.o, n, x: e.x ? x : null, y, t: e.x ? t : t - 460, life: 2300 }); }
+}
+// Bram's bell carries over the water: both of you hear it, wherever you are
+function liveBell(e) {
+  const by = partHere() && ferryHere();
+  if (e.w === 'ring') { sfx0('bell', by ? 1 : .5); return toast(`${PART.name} rang the bell for Bram's ferry`); }
+  if (e.w === 'off') { if (!by) sfx0('bell', .35); return; } // standing at the same dock, ferryMate rings it as the boat leaves
+  if (e.w === 'in' && !FERRY.ride && e.a === AREA) { FERRY.ring = now(); sfx0('bell', .5); }
+}
+// the thing they got jumps to them, then stays over their head with its count
+function drawGot(f, e) {
+  if (!partHere()) return; const im = IMG[ITEMS[f.o][0]], hx = PART.rx, i = FX.filter(q => q.type === 'got').indexOf(f), em = PART.emote && now() - PART.emote.t < 2200 ? 22 : 0 /* clear of their speech bubble */, hy = PART.ry - 36 - em - i * 15; if (!im) return;
+  const k = Math.min(1, 14 / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k), put = (x, y) => ctx.drawImage(im, Math.round(x - w / 2), Math.round(y - h / 2), w, h);
+  if (e < 450 && f.x != null) { const p = e / 450; return put(f.x + (hx - f.x) * p, f.y + (hy - f.y) * p - Math.sin(p * Math.PI) * 14); }
+  const q = Math.max(0, e - 450) / 1850, y = hy - q * 8; ctx.globalAlpha = Math.min(1, (1 - q) * 3);
+  if (f.n) { put(hx - 6, y); pixelText('+' + f.n, Math.round(hx + 8), Math.round(y - 2)); } else put(hx, y); ctx.globalAlpha = 1;
+}
+// ---- your own work, passed on
+const splash0 = splash, sfx0 = sfx; let liveTask = 0;
+splash = function (tx, ty) { liveAct('w', { x: tx, y: ty }); return splash0(tx, ty); };
+sfx = function (name, vol = 1) { if (liveTask && LIVE_SND.includes(name)) liveAct('n', { s: name }); return sfx0(name, vol); };
+{ const _pf = perform; perform = function (tg) { const o = tg && tg.o, was = o && shake[o.id], n = FALLS.length; liveTask++;
+    try { return _pf(tg); } finally { liveTask--; if (o && shake[o.id] !== was) liveAct('k', { o: o.id }); if (FALLS.length > n) { const f = FALLS[FALLS.length - 1]; liveAct('f', { o: f.k, x: Math.round(f.x), y: Math.round(f.y), d: f.dir }); } } }; }
+{ const _ss = scytheSwing; scytheSwing = function (extra) { liveAct('c', { x: Math.round(P.x), y: Math.round(P.y), d: P.dir }); return _ss(extra); }; }
+// ---- a villager stays exactly where they are for the whole conversation, whichever of you is talking, on both screens
+const vTalker = () => VTALK && openPanel === 'npc' ? VTALK.v : null;
+function liveTalk() { const v = vTalker(); return v && v.here ? { v: v.id, x: Math.round(v.x), y: Math.round(v.y) } : null; }
+const partTalk = v => partHere() && PART.vt && PART.vt.v === v.id ? PART.vt : null;
+function vPinned(v) { return v.x != null && (vTalker() === v || !!partTalk(v)); }
+{ const _uv = updateVillagers; updateVillagers = function (dt) {
+    const mine = vTalker(), L = []; for (const v of VILLAGERS) { const q = partTalk(v); if (v === mine || q) L.push([v, q, v.here ? v.x : null, v.y]); else if (v.hold > now() + 6e5) v.hold = now() + 2500; }
+    _uv(dt);
+    for (const [v, q, x, y] of L) { v.here = true; v.home = false; v.moving = false;
+      if (v === mine) { if (x != null) { v.x = x; v.y = y; } v.dir = dirOf(P.x - v.x, P.y - v.y); continue; }
+      const dx = q.x - x, dy = q.y - y, l = Math.hypot(dx, dy), st = 60 * dt; // on your screen they may be a few steps off: they walk over to your partner
+      if (x == null || l > 60 || l <= st) { v.x = q.x; v.y = q.y; v.dir = dirOf(PART.x - v.x, PART.y - v.y); } else { v.x = x + dx / l * st; v.y = y + dy / l * st; v.dir = dirOf(dx, dy); v.moving = true; v.anim += dt; }
+      v.hold = Math.max(v.hold || 0, now() + 2500); v.faceT = now() + 2500; v.faceD = dirOf(PART.x - v.x, PART.y - v.y); } }; }
+// ==== end of side by side ====
 boot().catch(e => { console.error(e); showTitle('Something went wrong starting up: ' + (e && e.message)); });
 }

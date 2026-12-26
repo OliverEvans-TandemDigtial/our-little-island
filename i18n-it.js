@@ -510,6 +510,7 @@
     "A ginger cat stretches out in the sun and ignores you completely.": "Un gatto rosso si stiracchia al sole e ti ignora del tutto.",
     "A rabbit freezes, then goes back to nibbling.": "Un coniglio si blocca, poi torna a rosicchiare.",
     "A stray cat has made itself at home by your bench.": "Un gatto randagio si è sistemato vicino alla vostra panchina.",
+    "{0} rang the bell for Bram's ferry": "{0} ha suonato la campana per il traghetto di Bram",
     "{0} asked Bram to cast off": "{0} ha chiesto a Bram di salpare",
     "Larkhaven. Mind the gangplank!": "Larkhaven. Attenzione alla passerella!",
     "Home to the island": "A casa, sull'isola",
