@@ -949,7 +949,7 @@ function fenceImg(l, r, d) {
 
 // ============================================================ state
 let ME = { uid: null, name: 'You', look: { ...DEFAULT_LOOK } };
-const P = { x: (DOOR_X + .5) * T, y: (DOOR_Y + 1.6) * T, dir: 0, fr: 0, moving: false, anim: 0, tool: 'hand', swing: 0, swingTool: null, path: null, tasks: [], busy: 0, hugT: 0, emote: null, hold: null };
+const P = { x: (DOOR_X + .5) * T, y: (DOOR_Y + 1.6) * T, dir: 0, fr: 0, moving: false, anim: 0, tool: 'hand', swing: 0, swingTool: null, swingEnd: 0, path: null, tasks: [], busy: 0, hugT: 0, emote: null, hold: null };
 let WORLD = null, CODE = null, SPEED = 1, REMOVED = {}, PLOTS = {}, CHEST = {}, POCKET = {}, LETTERS = [], LOG = [];
 let DAY = 86400000 / SPEED;
 let db = null, user = null, roomNS = null, ROOM = null, myPeer = null;
@@ -1114,16 +1114,24 @@ function doTask(tg) {
   const tt = targetTiles(tg)[0]; faceTo(tt[0], tt[1]);
   if (P.tool === 'water' && tg.type === 'tile' && !tg.refill && wetPlot(tg.tx, tg.ty) && !anyDry(tg)) { P.busy = now() + 250; return toast(WET_MSG); } // no pour on wet soil (Oliver Dec 15)
   if (tg.fence || tg.path || tg.plant) { P.busy = now() + 250; setTimeout(() => perform(tg), 120); return; }
-  P.swing = now(); P.swingTool = P.tool; if (!bare() && P.tool !== 'water' && !TOOLS.find(x => x.id === P.tool)?.seed) sfx('swing');
-  if (P.tool === 'scythe') scytheSwing(tt);
-  setTimeout(() => perform(tg), 160);
-  P.busy = now() + 300;
+  if (now() < P.swingEnd) return swingAgain(tg);
+  const tool = P.tool, ms = swingStart(), work = !tg.o || ['tree', 'rock', 'log', 'weed'].includes(tg.o.kind); // chests, boards and the like still answer at once
+  if (!bare() && tool !== 'water' && !TOOLS.find(x => x.id === tool)?.seed) sfx('swing');
+  if (tool === 'scythe') scytheSwing(tt);
+  setTimeout(() => { if (!work || P.tool === tool) perform(tg); }, work ? ms * SWING_HIT : 160); // it lands when the blade does; putting the tool away first calls it off
+}
+// one swing at a time (Dec 26): tapping faster never works faster. A tap near the end of a swing is kept, so steady tapping or holding the key flows
+function swingStart() { const ms = swingMs(P.tool); P.swing = now(); P.swingTool = P.tool; P.busy = P.swingEnd = P.swing + ms; return ms; }
+let swingNext = 0;
+function swingAgain(tg) {
+  const left = P.swingEnd - now(), tool = P.tool, area = AREA; if (swingNext || left > 200 || bare()) return;
+  swingNext = setTimeout(() => { swingNext = 0; if (P.tool === tool && AREA === area && inReach(tg) && !$('#modal').classList.contains('on')) doTask(tg); }, left + 5);
 }
 // swing the held tool at nothing (no target needed), like trying it out in the air
 function airSwing(tx, ty) {
   if (bare() || now() < P.busy) return false;
   if (tx != null) faceTo(tx, ty);
-  P.swing = now(); P.swingTool = P.tool; P.busy = now() + SWING_MS; sfx('swing'); if (P.tool === 'scythe') scytheSwing(tx != null ? [tx, ty] : null); sendPresence && sendPresence(); return true;
+  swingStart(); sfx('swing'); if (P.tool === 'scythe') scytheSwing(tx != null ? [tx, ty] : null); sendPresence && sendPresence(); return true;
 }
 function give(item, n = 1, quiet = false) { POCKET[item] = (POCKET[item] || 0) + n; savePocket(); if (!quiet) toast('+' + n + ' ' + ITEMS[item][1].toLowerCase()); }
 let pocketTimer = 0;
@@ -1425,12 +1433,13 @@ function render(t) {
   positionLabels();
 }
 function shadowAlpha(d = gameNow()) { const h = d.getHours() + d.getMinutes() / 60; return h >= 7 && h < 17 ? .32 : (h >= 20 || h < 5.5) ? .12 : .22; }
-const SWING_MS = 300;
+const SWING_MS = { axe: 600, pick: 600, hoe: 450, scythe: 450, water: 400 }, SWING_HIT = .53; // how long one swing takes, and how far through it the tool lands
+const swingMs = tool => SWING_MS[tool] || 300;
 function swingPose(who, T0) {
-  const a = window.__swingA != null ? window.__swingA : T0 - (who.swing || 0);
-  if (a < 0 || a > SWING_MS || !who.tool || who.tool === 'hand' || who.tool === 'lantern') return null;
+  const a = window.__swingA != null ? window.__swingA : T0 - (who.swing || 0), ms = swingMs(who.tool);
+  if (a < 0 || a > ms || !who.tool || who.tool === 'hand' || who.tool === 'lantern') return null;
   const tl = TOOLS.find(t => t.id === who.tool); if (!tl || !IMG[tl.icon]) return null;
-  const p = a / SWING_MS, e = p < .35 ? p / .35 * .12 : .12 + (1 - Math.pow(1 - (p - .35) / .65, 3)) * .88; // short wind-up, fast follow-through
+  const p = a / ms, e = p < .35 ? p / .35 * .12 : .12 + (1 - Math.pow(1 - (p - .35) / .65, 3)) * .88; // short wind-up, fast follow-through
   return { tl, p, e, chop: !(tl.seed || tl.id === 'water') };
 }
 // emotes (Dec 9): wave and heart use their icons; the rest are little pixel speech bubbles drawn in code
@@ -4380,7 +4389,7 @@ function mowTick(T0) {
   for (const k in MOWN) if (!mowLive(MOWN[k], t)) { const [a, xy] = k.split(':'), [x, y] = xy.split('_').map(Number); if (!(a === 'island' && tilledAt(x, y))) mowTile(a, x, y, false); delete MOWN[k]; }
 }
 const DIRV = [[0, 1], [-1, 0], [1, 0], [0, -1]];
-function scytheSwing(extra) { const dir = P.dir; FX.push({ type: 'arc', x: P.x, y: P.y, dir, t: now() }); setTimeout(() => scytheCut(extra, dir), 140); }
+function scytheSwing(extra) { const dir = P.dir; FX.push({ type: 'arc', x: P.x, y: P.y, dir, t: now() + 80 }); setTimeout(() => scytheCut(extra, dir), 220); }
 function scytheCut(extra, dir) {
   if (P.tool !== 'scythe' || isRoom()) return; const t = now(), [px, py] = ptile(), d = DIRV[dir], s = [Math.abs(d[1]), Math.abs(d[0])];
   const list = [[px + d[0], py + d[1]], [px + d[0] + s[0], py + d[1] + s[1]], [px + d[0] - s[0], py + d[1] - s[1]], [px + s[0], py + s[1]], [px - s[0], py - s[1]]];
@@ -5059,7 +5068,7 @@ function update(dt) {
   } else if (P.tasks.length && T0 > P.busy) {
     const tg = P.tasks[0];
     if (tg.type === 'walk') { P.tasks.shift(); startTask(); }
-    else if (inReach(tg)) { P.tasks.shift(); doTask(tg); setTimeout(startTask, 310); }
+    else if (inReach(tg)) { P.tasks.shift(); doTask(tg); setTimeout(startTask, Math.max(310, P.busy - now() + 10)); }
     else startTask();
   }
   // hand-holding: follow the partner when they lead
