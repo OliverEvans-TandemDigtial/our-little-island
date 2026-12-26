@@ -2705,6 +2705,8 @@
     "{0}: {1}": "{0!}: {1!}",
     "Only changes this device. Your partner can pick their own.": "Cambia solo su questo dispositivo. L'altra persona può scegliere la sua.",
     "Saved islands": "Isole salvate",
+    "This island is gone": "Quest'isola non c'è più",
+    "It was deleted from your saved islands. You can pick another one, or start afresh.": "È stata eliminata dalle vostre isole salvate. Puoi sceglierne un'altra o ricominciare da capo.",
     "Continue": "Continua",
     "Return to menu": "Torna al menu",
     "Your save": "I tuoi salvataggi",

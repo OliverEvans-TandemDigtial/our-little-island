@@ -958,6 +958,21 @@ let settings = { controls: matchMedia('(pointer:coarse)').matches ? 'joy' : 'tap
 try { Object.assign(settings, JSON.parse(localStorage.getItem('isl-settings') || '{}')); } catch (e) { }
 // game clock: 'day' holds the island at midday (for reviewing art), 'real' follows the device clock
 function gameNow() { const d = new Date(); if (settings.time === 'day') d.setHours(12, 0, 0, 0); return d; }
+// Remembered on this device for one island only (where you were, how full the can is), so a new or different island never inherits it.
+// home.js forgets these when an island is deleted or someone logs out.
+const ISLE_KEYS = ['isl-area', 'isl-room-out', 'isl-can', 'isl-eve', 'isl-lan'];
+const isleGet = k => { try { return localStorage.getItem(k + ':' + CODE); } catch (e) { return null; } };
+const isleSet = (k, v) => { try { localStorage.setItem(k + ':' + CODE, v); } catch (e) { } };
+// STORY: how far this player has got with the arrival scene and the tour on this island. Kept in their member record in the shared
+// save, so each of you has your own on every island, and it follows you to another phone. arr: 0 = still to come.
+let STORY = {};
+function storySave(o) { Object.assign(STORY, o); if (CODE && db) W(wpath(), () => db.doc(wpath()).update({ members: { [ME.uid]: o } })); }
+function isleLoad(mine) {
+  for (const k of ISLE_KEYS) try { const v = localStorage.getItem(k); if (v == null) continue; if (mine && isleGet(k) == null) isleSet(k, v); localStorage.removeItem(k); } catch (e) { } // before Dec 26 these were shared by all islands
+  const can = isleGet('isl-can'); CAN = can == null ? CAN_MAX : Math.min(120, +can); eveTold = isleGet('isl-eve'); lanTold = !!isleGet('isl-lan');
+  let tut = mine && mine.tut; if (mine && !tut) try { tut = JSON.parse(localStorage.getItem('isl-tut') || 'null'); } catch (e) { } // tour progress from before Dec 26
+  STORY = mine ? { arr: mine.arr, tut } : { arr: 0, tut: null };
+}
 const saveSettings = () => { try { localStorage.setItem('isl-settings', JSON.stringify(settings)); } catch (e) { } };
 const hits = {}; const shake = {};
 
@@ -985,7 +1000,8 @@ const WFATAL = { invalid_argument: 1, quota_exceeded: 1, revoked: 1, not_granted
 let WLATER = [], wLaterT = 0; window.__saveErrs = [];
 async function wTry(fn) { for (let i = 0; ; i++) { try { return await fn(); } catch (e) { const c = e && e.code; if (WFATAL[c] || i >= 3) throw e; await new Promise(r => setTimeout(r, [700, 2000, 5000][i] + Math.random() * 600)); } } }
 function wReplay() { clearTimeout(wLaterT); wLaterT = 0; const l = WLATER; WLATER = []; for (const [path, fn] of l) W(path, fn); }
-function W(path, fn) { if (WLATER.length && !wLaterT) wLaterT = setTimeout(wReplay, 300);
+let GONE = false; // the island was deleted while open: nothing more is written to it
+function W(path, fn) { if (GONE) return Promise.resolve(); if (WLATER.length && !wLaterT) wLaterT = setTimeout(wReplay, 300);
   const p = (wq[path] || Promise.resolve()).then(() => wTry(fn)).catch(e => { const c = e && e.code; console.warn('write failed', path, c, e); window.__saveErrs.push([path, c, e && e.message, now()]);
     if (c === 'invalid_argument' && /edit|permission|level|denied/i.test((e && e.message) || '') ) return toast('You can look but not save here. Ask the owner to make you an Editor.');
     if (c === 'quota_exceeded') return toast('The island save is full. Tell Ollie');
@@ -1199,9 +1215,9 @@ function writePlot(key, data, ev, crop) {
   W(path, () => db.doc(path).set(data)); if (ev) logEv(ev, crop);
 }
 const splashes = [];
-// watering can: generous capacity, refilled at the sea or the well. Kept per device.
-let CAN_MAX = 40; let CAN = CAN_MAX; try { const v = localStorage.getItem('isl-can'); if (v != null) CAN = Math.min(120, +v); } catch (e) { }
-const saveCan = () => { try { localStorage.setItem('isl-can', CAN); } catch (e) { } };
+// watering can: generous capacity, refilled at the sea or the well. Kept per device and island (isleLoad).
+let CAN_MAX = 40; let CAN = CAN_MAX;
+const saveCan = () => isleSet('isl-can', CAN);
 function fillCan(tx, ty) { sfx('fill'); CAN = CAN_MAX; saveCan(); renderBar(); splash(tx, ty); toast('Watering can filled'); }
 const isWater = (tx, ty) => tileCls(tx, ty) === 0 && !isRoom();
 function splash(tx, ty) { for (let i = 0; i < 8; i++) splashes.push({ x: (tx + .5) * T + (Math.random() - .5) * 10, y: (ty + .5) * T + (Math.random() - .5) * 8, vy: -20 - Math.random() * 20, t: now() }); }
@@ -2963,7 +2979,7 @@ function travel(to, at) { // at = [tile x, y, facing] to land somewhere other th
     const [ax, ay] = at || (to === 'village' ? LK.arrive : islandArrive()); P.x = (ax + .5) * T; P.y = (ay + .5) * T; P.dir = at ? at[2] : to === 'village' ? 1 : 3;
     if (to === 'village') jobEv('ferry');
     exitKey = 'arrived'; for (const v of VILLAGERS) { v.here = false; v.x = null; }
-    try { localStorage.setItem('isl-area', to); } catch (e) { }
+    isleSet('isl-area', to);
     lastPres = ''; sendPresence(); updatePartnerUI();
     setTimeout(() => { if (f) f.classList.remove('on'); travelling = false; toast(to === 'village' ? 'Larkhaven' : to === 'island' ? 'Home to the island' : AREA_NAME[to] || ''); }, 350);
   }, 450);
@@ -3081,7 +3097,7 @@ function doorStep(dt) { // runs at the top of update(); true = the door sequence
   return false;
 }
 function enterRoom(s) {
-  const out = AREA, id = 'in-' + s.o.id; buildInterior(s.o.id, out); useArea(id); try { localStorage.setItem('isl-area', id); localStorage.setItem('isl-room-out', out); } catch (e) { }
+  const out = AREA, id = 'in-' + s.o.id; buildInterior(s.o.id, out); useArea(id); isleSet('isl-area', id); isleSet('isl-room-out', out);
   const R = AREAS[id].room; P.x = (R.door + .5) * T; P.y = (R.h - 2 + .4) * T; P.dir = 3; P.moving = false; P.tasks = []; P.path = null; P.hold = null;
   DOORA[s.o.id] = { t: 0, open: false }; DSEQ = null; exitKey = 'arrived';
   lastPres = ''; sendPresence(); updatePartnerUI();
@@ -3094,7 +3110,7 @@ function roomExitCheck() { // in a room: stepping onto the doorway at the bottom
 function leaveRoom() {
   const R = AREAS[AREA].room, out = R.out, oid = AREA.slice(3); travelling = true; $('#fade')?.classList.add('on');
   setTimeout(() => {
-    useArea(out); try { localStorage.setItem('isl-area', out); } catch (e) { } const o = OBJ_BY[oid], r = o && doorRect(o);
+    useArea(out); isleSet('isl-area', out); const o = OBJ_BY[oid], r = o && doorRect(o);
     P.tasks = []; P.path = null; P.hold = null; marker = null;
     if (r) { DOORA[oid] = { t: 0, open: true }; P.x = r.x + Math.floor(r.w / 2) + .5; const y1 = (Math.floor((o.y + 1) / T) + .5) * T; P.y = r.y + r.h - 9; DSEQ = { ph: 'out', o, k: r.k, r, t: now() + 150, y0: P.y, y1 }; }
     lastPres = ''; sendPresence(); updatePartnerUI();
@@ -3558,7 +3574,7 @@ function openFurnShop() {
     sfx('coins'); toast(`Bought the ${FURN[k].n.toLowerCase()}. Mabel will send it to the cottage.`); logEv('buy'); draw(); };
 }
 function homeRestore(a) { // reload inside a room: build it again and stand by its door
-  let out = 'island'; try { out = localStorage.getItem('isl-room-out') || 'island'; } catch (e) { }
+  let out = isleGet('isl-room-out') || 'island';
   if (!AREAS[out]) out = 'island'; if (out !== AREA) useArea(out); buildInterior(a.slice(3), out); useArea(a);
   const R = AREAS[a].room; P.x = (R.door + .5) * T; P.y = (R.h - 2 + .4) * T; P.dir = 3;
 }
@@ -4581,9 +4597,8 @@ if (DEMO) window.__couple = { get TODO() { return TODO; }, get GIFTS() { return 
 // A gentle, skippable walk-through for a brand new player (made for Oliver's partner): a small card at the top of the
 // screen says what to try next, the job arrow points at where to do it and the right toolbar slot glows. Each step
 // ticks itself off when you actually do the thing (moving, digging, planting...), or you can tap Next. "Skip tour"
-// ends it at any time, and How to play has "Show me around again". Saved per device in localStorage isl-tut
+// ends it at any time, and How to play has "Show me around again". Saved per player and island (STORY.tut)
 // { step, done }. Nothing is written to the shared save. DEMO only shows it when the hash has 'tut'.
-const TUT_KEY = 'isl-tut';
 let TUT = null; // { i: step index, mv: distance walked this step, lx, ly }
 const tutSlot = id => BAR.findIndex(b => b.id === id || (b.g === 'seeds' && id === 'seeds'));
 const tutPC = () => MOUSE;
@@ -4608,8 +4623,7 @@ const TUT_STEPS = [
   { id: 'together', title: 'Doing it together', arrow: 'board', last: true,
     text: () => `This island is shared with your partner, and whatever one of you does stays done for the other. Leave notes on the notice board${tutPC() ? ' (or press L)' : ''}, wrap presents from your Pocket, and hug or hold hands when you're both here. The Job line under the clock always has something to do next.` },
 ];
-function tutLoad() { try { return JSON.parse(localStorage.getItem(TUT_KEY) || 'null'); } catch (e) { return null; } }
-function tutSave(v) { try { localStorage.setItem(TUT_KEY, JSON.stringify(v)); } catch (e) { } }
+const tutLoad = () => STORY.tut, tutSave = v => storySave({ tut: v });
 function tutRipe() { for (const k in PLOTS) { const i = plotInfo(PLOTS[k]); if (i && i.ready) return true; } return false; }
 function tutMaybeStart() {
   if (DEMO && !location.hash.includes('tut')) return; const s = tutLoad(); if (s && s.done) return;
@@ -5513,8 +5527,8 @@ function openCreator(first, draft) { // draft: what was already typed and picked
     <h3>Hair colour</h3><div class="chips"><button class="chip${!L.ahair ? ' sel' : ''}" data-k="ahair" data-v="">Original</button>${sw(AI_HAIRC, 'ahair')}</div>
     <h3>Top colour</h3><div class="chips"><button class="chip${!L.atop ? ' sel' : ''}" data-k="atop" data-v="">Original</button>${sw(CLOTH, 'atop')}</div>
     <h3>${s === 'F' ? 'Skirt' : 'Trousers'} colour</h3><div class="chips"><button class="chip${!L.abot ? ' sel' : ''}" data-k="abot" data-v="">Original</button>${sw(CLOTH, 'abot')}</div>
-    <button class="btn" id="done" style="width:100%;margin-top:6px">${first ? 'Go to the island' : 'Save'}</button></div></div>`;
-    $('#nm').oninput = e => name = e.target.value;
+    <button class="btn" id="done" style="width:100%;margin-top:6px">${first ? 'Go to the island' : 'Save'}</button>${first && onSite() ? '<button class="btn ghost" id="crSaves" style="width:100%;margin-top:6px">Saved islands</button>' : ''}</div></div>`;
+    $('#nm').oninput = e => name = e.target.value; if ($('#crSaves')) $('#crSaves').onclick = () => window.islIslands();
   };
   modal(first ? 'Make your character' : 'Your character', '', 'creator', first ? () => { if (!STARTED) openCreator(true, { L, name }); } : null); draw();
   let pvT = 0; const pvTok = (window.__pvTok = (window.__pvTok || 0) + 1); const pvLoop = () => { const c = $('#pv'); if (!c || window.__pvTok !== pvTok) return; const x = c.getContext('2d'); x.clearRect(0, 0, 30, 34); const S = aiReady(L.sex === 'F' ? AIWOMAN : AIMAN) ? aiSet(L.sex, L) : (L.sex === 'F' ? AIWOMAN : AIMAN), w = L.sex === 'F' ? 30 : 26, d = [0, 2, 3, 1][Math.floor(pvT / 16) % 4], f = Math.floor(pvT / 2) % 4; if (S.walk.complete !== false) x.drawImage(S.walk, f * w, d * 34, w, 34, (30 - w) >> 1, 0, w, 34); pvT++; setTimeout(pvLoop, 140); }; pvLoop();
@@ -5590,9 +5604,9 @@ async function enterWorld(code, fresh) {
   CODE = code; try { localStorage.setItem('isl-code', code); } catch (e) { }
   $('#title').hidden = true;
   const ws = await db.doc(wpath()).get();
-  if (!ws.exists) { try { localStorage.removeItem('isl-code'); } catch (e) { } return showTitle(onSite() ? 'The last island on this device is no longer there.' : 'That island could not be found.'); }
+  if (!ws.exists || onSite() && !ws.data().created) { try { localStorage.removeItem('isl-code'); } catch (e) { } return showTitle(onSite() ? 'The last island on this device is no longer there.' : 'That island could not be found.'); }
   WORLD = ws.data(); setSpeed(WORLD.speed);
-  const mine = WORLD.members && WORLD.members[ME.uid]; firstAway = mine ? (mine.seen || 0) : 0;
+  const mine = WORLD.members && WORLD.members[ME.uid]; firstAway = mine ? (mine.seen || 0) : 0; isleLoad(mine);
   saveMe();
   subscribeWorld();
   splashDone();
@@ -5600,17 +5614,22 @@ async function enterWorld(code, fresh) {
 }
 function beginPlay() {
   setTimeout(() => { const r = $('#rot'); if (r) r.remove(); }, 6000); // the 'turn sideways' hint is a hint, not a banner (portrait works too)
-  if (!DEMO) { let a = null; try { a = localStorage.getItem('isl-area'); } catch (e) { } if (a === 'village') { useArea('village'); P.x = (LK.arrive[0] + .5) * T; P.y = (LK.arrive[1] + .5) * T; P.dir = 1; } else if (a === 'woods' || a === 'cove' || a === 'meadow' || a === 'hills') { pjArea(a); const at = PJ_AT[a]; if (AREAS[a] && at) { useArea(a); P.x = (at[0] + .5) * T; P.y = (at[1] + .5) * T; P.dir = at[2]; } } else if (a && a.startsWith('in-') && ROOM_OF[a.slice(3)]) homeRestore(a); }
-  STARTED = true; $('#hud').hidden = false; applyControls(); renderBar(); saveMember(); tickClock(); connectRoom();
+  if (!DEMO && STORY.arr !== 0) { const a = isleGet('isl-area'); if (a === 'village') { useArea('village'); P.x = (LK.arrive[0] + .5) * T; P.y = (LK.arrive[1] + .5) * T; P.dir = 1; } else if (a === 'woods' || a === 'cove' || a === 'meadow' || a === 'hills') { pjArea(a); const at = PJ_AT[a]; if (AREAS[a] && at) { useArea(a); P.x = (at[0] + .5) * T; P.y = (at[1] + .5) * T; P.dir = at[2]; } } else if (a && a.startsWith('in-') && ROOM_OF[a.slice(3)]) homeRestore(a); }
+  STARTED = true; $('#hud').hidden = false; applyControls(); renderBar(); saveMember(); if (STORY.arr === 0) storySave({ arr: 0, tut: STORY.tut || { step: 0, done: false } }); tickClock(); connectRoom();
   setInterval(tickClock, 15000); setInterval(saveMember, 60000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flushSaves(); saveMember(); } });
   if (!DEMO) setTimeout(showAway, 1600);
   tutMaybeStart();
   if (DEMO) { demoSetup(); window.__dbg = { FALLS, cropImg, wiltImg, IMG, P, OBJ, tileCls, resize, cam: () => [camX, camY, Z, dpr], get PART() { return PART; }, perform, openChest, openMail, openMenu, openCreator, showAway, setPart: v => PART = v, selectTool, tapW: (wx, wy) => onTap((wx - camX) * Z / dpr, (wy - camY) * Z / dpr), get PLOTS() { return PLOTS; }, get POCKET() { return POCKET; }, get CHEST() { return CHEST; }, get REMOVED() { return REMOVED; }, OBJ_BY, VILLAGERS, talkTo, openShop, shopSettle, shopWrite, shopNorm, get SHOP() { return SHOP; }, set SHOP(v) { SHOP = v; }, STALL, get VREC() { return VREC; }, travel, useArea, get AREA() { return AREA; }, fenceAction, FENCE_AT, holdTest: () => { P.hold = PART.peer; PART.hold = myPeer; }, blinkOverlays, get AM() { return AM; }, get AW() { return AIWOMAN; }, get FENCES() { return FENCES; }, AREAS, LK, get FERRY() { return FERRY; }, get GROUND() { return GROUND; }, GJ, ferryRide, ferryBoardAsk, walkable, FERRY_DOCK, normLook, DEFAULT_LOOK, PARTNER_LOOK }; }
 }
+// your partner deleted this island while you had it open: say so, then go back to the first screen
+function worldGone() {
+  if (GONE || !onSite() || document.getElementById('islPanel')) return; GONE = true; const go = () => location.reload(); if (!STARTED) return go();
+  modal('This island is gone', '<p>It was deleted from your saved islands. You can pick another one, or start afresh.</p><button class="btn" id="goneOk" style="width:100%">Return to menu</button>', 'gone', go); $('#goneOk').onclick = go;
+}
 function subscribeWorld() {
   const err = e => console.warn('db', e);
-  db.doc(wpath()).onSnapshot(s => { if (!s.exists) return; WORLD = s.data(); if (WORLD.speed && WORLD.speed !== SPEED) setSpeed(WORLD.speed); updatePartnerUI(); }, err);
+  db.doc(wpath()).onSnapshot(s => { if (!s.exists) return worldGone(); WORLD = s.data(); if (WORLD.speed && WORLD.speed !== SPEED) setSpeed(WORLD.speed); updatePartnerUI(); }, err);
   db.collection(wpath('plots')).onSnapshot(q => { const next = {}; for (const d of q.docs) { const v = d.data(); next[d.id] = v; const old = PLOTS[d.id]; if (old && old.by !== ME.uid && JSON.stringify(old) !== JSON.stringify(v)) v._bump = now(); } PLOTS = next; }, err);
   db.doc(wpath('state/mown')).onSnapshot(s => mowSnap(s.exists ? s.data().m || {} : {}), err);
   db.doc(wpath('state/removed')).onSnapshot(s => { if (s.exists) REMOVED = { ...REMOVED, ...(s.data().r || {}) }; landSync(); }, err);
@@ -6510,10 +6529,9 @@ if (!JOBS.some(j => j.id === 'date')) { const i = JOBS.findIndex(j => j.id === '
 
 // ============================================================ the arrival (Dec 23)
 // A short opening for a player's first visit: a letter from great-aunt Wren, the crossing with Bram, a look at the cottage, then the
-// island code and the first-run tour. Taps, Space or Enter move it on, Skip ends it. Shown once per device (localStorage isl-arrived),
+// island code and the first-run tour. Taps, Space or Enter move it on, Skip ends it. Shown once to each player on each island (STORY.arr),
 // again from How to play. The second player hears that their partner is already there. CAMO holds the camera away from the player.
 let CAMO = null, ARRIVE = null;
-const arrSeen = () => { try { return !!localStorage.getItem('isl-arrived'); } catch (e) { return true; } };
 function arrLetter(two, pn) {
   const cot = cottageFixed();
   return two ? [`Dear ${ME.name},`, `The island in the bay is yours now, yours and ${pn}'s. ${pn} went over ahead of you${cot ? ' and has the cottage looking lovely again' : ' and the kettle may even be on'}.`, 'There is a farm to dig, a village across the water, and more to find than I ever got round to.', 'Look after each other, and the place will look after you both.', 'With all my love,\nGreat-aunt Wren']
@@ -6554,7 +6572,7 @@ setInterval(() => { const A = ARRIVE; if (!A || A.stage !== 'talk') return; if (
 function arrCam(dt) { if (!CAMO) return; const dx = CAMO.tx - CAMO.x, dy = CAMO.ty - CAMO.y, d = Math.hypot(dx, dy), sp = Math.min(d, Math.max(30, Math.min(230, d * 1.7)) * dt); if (CAMO.back) { CAMO.tx = P.x; CAMO.ty = P.y; } if (d < 1.5) { if (CAMO.back) CAMO = null; return; } CAMO.x += dx / d * sp; CAMO.y += dy / d * sp; }
 { const _fs = ferryStep; ferryStep = function (dt) { const A = ARRIVE, R = FERRY.ride; if (A && R && R.stage === 'in' && now() - R.t0 < 2900 && !A.rush) R.t0 += dt * 1000 * .74; arrCam(dt); return _fs(dt); }; } // a slower crossing, so there is time to talk
 function arrEnd(skipped) {
-  const A = ARRIVE; if (!A) return; ARRIVE = null; CAMO = null; document.body.classList.remove('cine'); const d = $('#arr'); if (d) d.remove(); try { localStorage.setItem('isl-arrived', '1'); } catch (e) { }
+  const A = ARRIVE; if (!A) return; ARRIVE = null; CAMO = null; document.body.classList.remove('cine'); const d = $('#arr'); if (d) d.remove(); if (!A.replay) storySave({ arr: 1 });
   if (FERRY.ride) { FERRY.ride = null; FERRY.dx = 0; FERRY.plank = 1; FERRY.anchor = 4; FERRY.vis = 'here'; FERRY.calledUntil = Date.now() + 60000; }
   if (skipped || !walkablePx(P.x, P.y)) { P.path = null; P.tasks = []; const [x, y] = A.replay ? [A.from[0] / T - .5, A.from[1] / T - .5] : islandArrive(); P.x = (x + .5) * T; P.y = (y + .5) * T; } FERRY.asked = true;
   lastPres = ''; sendPresence(); if (A.replay) return;
@@ -6563,7 +6581,7 @@ function arrEnd(skipped) {
 }
 { const _bp = beginPlay, _tm = tutMaybeStart, _sa = showAway, _hp = howToPlay; let hold = false;
   tutMaybeStart = function () { if (hold || ARRIVE) return; _tm(); }; showAway = function () { if (hold || ARRIVE) return; _sa(); };
-  beginPlay = function () { const fresh = (DEMO ? location.hash.includes('arrive') : !firstAway) && !arrSeen(); hold = fresh; _bp(); if (fresh) { try { arrStart(); } finally { hold = false; } setTimeout(() => { firstAway = firstAway || now(); }, 0); } };
+  beginPlay = function () { const fresh = DEMO ? location.hash.includes('arrive') : STORY.arr === 0; hold = fresh; _bp(); if (fresh) { try { arrStart(); } finally { hold = false; } setTimeout(() => { firstAway = firstAway || now(); }, 0); } };
   howToPlay = function () { _hp(); if (!STARTED) return; const b = document.createElement('button'); b.className = 'btn ghost'; b.style.cssText = 'width:100%;margin-top:6px'; b.textContent = 'Watch the arrival again'; b.onclick = () => { if (AREA !== 'island') { closeModal(); return toast('Go home to the island first'); } arrStart(true); }; $('#mBody').appendChild(b); }; }
 addEventListener('keydown', e => { if (!ARRIVE) return; if (e.key === 'Tab') return; const go = e.key === ' ' || e.key === 'Enter'; if (go && e.target.closest('button')) { e.stopImmediatePropagation(); return; } e.preventDefault(); e.stopImmediatePropagation(); if (e.key === 'Escape') return arrEnd(true); if (go && !e.repeat) ARRIVE.stage === 'letter' ? arrFerry() : arrNext(); }, true);
 { const s = document.createElement('style'); s.textContent = `
@@ -7258,7 +7276,7 @@ function homeWho(oid) { const L = HOME_OF[oid]; return L && VBY[L.length > 1 ? L
 { const _uv = updateVillagers; updateVillagers = function (dt) { const S = isRoom() && SHOP8[AREA.slice(3)], id = AREA.slice(3); if (S && HOME_OF[id]) { const v = homeWho(id), h = gameNow().getHours(), out = ['winnie', 'theo'].includes(v.id) && h >= 9 && h < 17; S.keeper = out ? null : v.id; }
   if (S && !S.keeper) { for (const v of VILLAGERS) v.here = false; if (ROOM_KEEPER) { ROOM_KEEPER.v.here = false; ROOM_KEEPER.v.x = null; ROOM_KEEPER = null; } if (id === 'lk-shopfront') osCustomer(); return; } return _uv(dt); }; }
 // ---- up and down the lighthouse
-function roomHop(oid, out, px, py, dir) { travelling = true; $('#fade')?.classList.add('on'); sfx('step-wood'); setTimeout(() => { if (P.seat) P.seat = null; buildInterior(oid, out); useArea('in-' + oid); try { localStorage.setItem('isl-area', 'in-' + (oid === 'lh-top' ? 'cv-lighthouse' : oid)); localStorage.setItem('isl-room-out', 'cove'); } catch (e) { }
+function roomHop(oid, out, px, py, dir) { travelling = true; $('#fade')?.classList.add('on'); sfx('step-wood'); setTimeout(() => { if (P.seat) P.seat = null; buildInterior(oid, out); useArea('in-' + oid); isleSet('isl-area', 'in-' + (oid === 'lh-top' ? 'cv-lighthouse' : oid)); isleSet('isl-room-out', 'cove');
   P.x = px * T; P.y = py * T; P.dir = dir; P.path = null; P.tasks = []; P.moving = false; exitKey = 'arrived'; lastPres = ''; sendPresence(); updatePartnerUI(); setTimeout(() => { $('#fade')?.classList.remove('on'); travelling = false; }, 120); }, 380); }
 { const _lr = leaveRoom; leaveRoom = function () { if (AREA === 'in-lh-top') return roomHop('cv-lighthouse', 'cove', 2, 4.5, 0); return _lr(); }; }
 { const _bc = buildCove; buildCove = function () { _bc(); const A = AREAS.cove, o = A && A.OBJ_BY['cv-lighthouse']; if (o) { o.kind = 'house'; o.vname = 'The lighthouse'; o.msg = ''; } }; }
@@ -7410,7 +7428,7 @@ function cartTick() { const o = AREA === 'in-fh-mine' && OBJ_BY.cart; if (!o) { 
   o.x = CARTX * T; const tx = Math.floor(CARTX) + ',15', cur = o.solid[0].join(','); if (tx !== cur) { SOLID.delete(cur); o.solid = [[Math.floor(CARTX), 15]]; if (!RIDE) SOLID.set(tx, o); } else if (!RIDE && !SOLID.has(tx)) SOLID.set(tx, o); if (RIDE) SOLID.delete(tx); }
 { const _uv = updateVillagers; updateVillagers = function (dt) { if (AREA === 'in-fh-mine') { for (const v of VILLAGERS) v.here = false; cartTick(); return; } RIDE = null; return _uv(dt); }; }
 { const _ha = homeAct; homeAct = function (o) { if (o.act === 'cart') return cartRide(); if (o.act === 'mpool') { sfx('water', .4); P.emote = { k: 'happy', t: now() }; return toast(partHere() ? 'You both dip your fingers in. The light follows them' : o.msg); } return _ha(o); }; }
-{ const _hr = homeRestore; homeRestore = function (a) { let out = 'island'; try { out = localStorage.getItem('isl-room-out') || 'island'; } catch (e) { } if (!AREAS[out]) try { wrArea(out); } catch (e) { console.warn(e); } return _hr(a); }; }
+{ const _hr = homeRestore; homeRestore = function (a) { let out = isleGet('isl-room-out') || 'island'; if (!AREAS[out]) try { wrArea(out); } catch (e) { console.warn(e); } return _hr(a); }; }
 // ---- rainy days: about one day in four has a spell of rain (snow in winter). Worked out from the date, so it is the same for both of
 // you and it waters the farm even while nobody is playing: one spell counts like one round with the watering can.
 const RAIN_FROM = Date.UTC(2026, 11, 23, 13), RAINC = {};
@@ -8555,13 +8573,13 @@ let MARKET_TEST = null, STAR_TEST = false;
 
 // ---- 1. lanterns: a slot of its own on the toolbar (key 0). In your hand it lights a wide circle after dark; any other tool puts it
 // away. Both holding one? Stand close and the two pools of light run together and grow
-let lanK = 0, lanT = 0, lanTold = false; try { lanTold = !!localStorage.getItem('isl-lan'); } catch (e) { }
+let lanK = 0, lanT = 0, lanTold = false;
 const lanLit = () => evening() || nightK() > .15, lanOn = w => !!w && w.tool === 'lantern' && lanLit() && !isRoom();
 function lanternLight(L, T0) {
   const two = partHere(), a = lanOn(P), b = two && lanOn(PART), d = two ? Math.hypot(PART.rx - P.x, PART.ry - P.y) : 999, want = a && b ? Math.max(0, Math.min(1, (92 - d) / 58)) : 0, dt = Math.min(200, T0 - lanT); lanT = T0; lanK += (want - lanK) * Math.min(1, dt / 420);
   const fl = 1 - .04 * (Math.floor(T0 / 160) % 3), one = (on, x, y) => on ? L(x, y - 6, 54 + 4 * Math.round(lanK * 4), LANTERN, .95 * fl) : L(x, y - 6, 34, SOFT, .9); one(a, P.x, P.y); if (two) one(b, PART.rx, PART.ry);
   if (two && lanK > .1) L((P.x + PART.rx) / 2, (P.y + PART.ry) / 2 - 6, 96, SOFT, lanK * .8);
-  if (lanK > .9 && !lanTold && nightK() > .5) { lanTold = true; try { localStorage.setItem('isl-lan', '1'); } catch (e) { } toast('Side by side, your lanterns glow twice as far'); }
+  if (lanK > .9 && !lanTold && nightK() > .5) { lanTold = true; isleSet('isl-lan', '1'); toast('Side by side, your lanterns glow twice as far'); }
 }
 const LANTERN = '132,104,54', LANARM = { lan: 1 };
 let lanDark = null; function lanPic() { const im = IMG['night/lantern']; if (!im || lanLit()) return im; if (lanDark) return lanDark; // by day the glass is dark
@@ -8742,8 +8760,8 @@ BIRDS.nightjar = (t, p, v) => { for (let i = 0; i < 26; i++) chirp(1500 + (i % 2
 { const _nt = natureTick; let nc = 0, no = 0, nj = 0, nf = 0; natureTick = function (t) { _nt(t); if (isRoom()) return; const S = SND, h = eveClock(), sol = hourNow(), late = sol >= 21 || sol < 5;
     if (evening()) { if (!late && season() !== 'winter' && t > nc) { nc = t + 1 + Math.random() * 2.4; BIRDS.cricket(t + .02, (Math.random() - .5) * 1.6, .009 + Math.random() * .008); } if (!no) no = t + 12 + Math.random() * 20; if (!late && (h >= 20 || darkNow()) && t > no) { no = t + 30 + Math.random() * 45; BIRDS.owl(t + .1, (Math.random() - .5) * 1.2, .045); } if (!nj) nj = t + 25 + Math.random() * 30; if (season() !== 'winter' && darkNow() && AREA !== 'village' && t > nj) { nj = t + 50 + Math.random() * 70; BIRDS.nightjar(t + .1, (Math.random() - .5) * 1.4, .011); } }
     if (t > nf) { nf = t + .3; let d = 1e9; for (const o of OBJ) if (/^prop\/campfire/.test(o.k) || o.k === 'fest/bonfire') d = Math.min(d, Math.hypot(o.x - P.x, o.y - P.y)); if (d < 90) { const k = 1 - d / 100; for (let i = 0; i < 2; i++) if (Math.random() < .75) aHiss('highpass', 2500 + Math.random() * 3000, 1500, .7, .014 + Math.random() * .03, (.04 + Math.random() * .05) * k, t + .02 + Math.random() * .28, .002, (Math.random() - .5) * .4); if (MAL || COOK) aHiss('bandpass', 5200, 3800, .6, .3, .012, t + .02, .05); } } }; }
-let eveTold = null; try { eveTold = localStorage.getItem('isl-eve'); } catch (e) { }
-function eveHello() { if (!STARTED || !evening() || eveClock() < EVE_FROM || openPanel || travelling || ARRIVE || TUT || (DEMO && HOUR_TEST == null)) return; const k = String(quickDay() ? 'q' + mDay(now()) : eveDay()); if (eveTold === k) return; eveTold = k; try { localStorage.setItem('isl-eve', k); } catch (e) { }
+let eveTold = null;
+function eveHello() { if (!STARTED || !evening() || eveClock() < EVE_FROM || openPanel || travelling || ARRIVE || TUT || (DEMO && HOUR_TEST == null)) return; const k = String(quickDay() ? 'q' + mDay(now()) : eveDay()); if (eveTold === k) return; eveTold = k; isleSet('isl-eve', k);
   toast(P.tool === 'lantern' || clockMode() === 'day' ? 'Evening on the bay' : 'Evening on the bay. Your lantern is at the end of the toolbar'); const say = nightMarket() ? 'The night market is open in Larkhaven until midnight' : !haveNet() && !Object.keys(MOTHD.d.n).length ? 'Moths are out round the lamps. A net would be handy (Pocket, Make things)' : pick1(['The night fish are about. Light the lamp by the water', 'The moths are out, if you have your net', 'A good evening for a campfire']); setTimeout(() => toast(say), 3200); }
 setTimeout(() => setInterval(() => nTry('hello', eveHello), 2000), 5000);
 { const _cc = clockChips; clockChips = function () { return _cc().replace(/<\/p>$/, ` Evening things (moths, night fish, campfires, the night market) start at ${eveText()} by the clock, all year round. Shooting stars wait for a dark sky.</p>`); }; }
