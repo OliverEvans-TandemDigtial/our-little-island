@@ -230,13 +230,15 @@
   // The home screen's "Saved islands" button (game.js) opens a list of every island in this household (yours and your partner's).
   const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
   window.islIslands = () => islandsPanel();
-  window.islCount = async () => (await rpc('doc_list', { parent: 'worlds' }) || []).filter(r => ISL.test(r.path)).length;
+  window.islCount = async () => (await rpc('doc_list', { parent: 'worlds' }) || []).filter(r => ISL.test(r.path) && r.data && r.data.created).length;
   const ISL = /^worlds\/[A-Z0-9]{6}$/;
   addEventListener('keydown', e => { const p = e.key === 'Escape' && document.getElementById('islPanel'); if (p) p.remove(); });
+  // drop what this device remembers about one island ('' = every island): the game keeps those as isl-<thing>:<CODE>
+  function forget(code) { try { for (const k of Object.keys(localStorage)) if (code ? k.endsWith(':' + code) : /^isl-[a-z-]+:[A-Z0-9]{6}$/.test(k)) LS.del(k); } catch (e) { } }
   // Log out (Menu > Settings): forget who plays here and go back to the keypad. The game calls this once every change is saved online.
   window.islLogOut = async () => {
     try { await Promise.race([nudgeOff(), new Promise(r => setTimeout(r, 2000))]); } catch (e) { }
-    for (const k of ['isl-house', 'isl-uid', 'isl-code', 'isl-w', 'isl-me', 'isl-area', 'isl-room-out', 'isl-push']) LS.del(k);
+    for (const k of ['isl-house', 'isl-uid', 'isl-code', 'isl-w', 'isl-me', 'isl-tut', 'isl-todo-seen', 'isl-push']) LS.del(k); forget('');
     LS.set('isl-login', 'out'); cache.clear(); outbox = []; persistNow(); location.replace(location.origin + location.pathname);
   };
   async function islandsPanel(note) {
@@ -245,7 +247,7 @@
     let rows = []; try { rows = await rpc('doc_list', { parent: 'worlds' }); } catch (e) { note = "Can't reach your saved islands right now. Check your internet and try again."; rows = [...cache.keys()].filter(p => ISL.test(p) && cache.get(p)).map(p => ({ path: p, data: cache.get(p) })); }
     if (!el.isConnected) return; // closed while loading
     const cur = LS.get('isl-code'); const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    rows = (rows || []).map(r => ({ code: r.path.split('/')[1], d: r.data || {} })).filter(r => /^[A-Z0-9]{6}$/.test(r.code)).sort((a, b) => (b.code === cur) - (a.code === cur) || (b.d.created || 0) - (a.d.created || 0));
+    rows = (rows || []).map(r => ({ code: r.path.split('/')[1], d: r.data || {} })).filter(r => /^[A-Z0-9]{6}$/.test(r.code) && r.d.created).sort((a, b) => (b.code === cur) - (a.code === cur) || (b.d.created || 0) - (a.d.created || 0));
     const list = rows.map(r => {
       const ms = Object.entries(r.d.members || {}), names = ms.map(([, m]) => esc(m.name || 'Someone')).join(' & '), seen = Math.max(0, ...ms.map(([, m]) => m.seen || 0)), mine = !!(r.d.members || {})[UID];
       return `<li class="isl${r.code === cur ? ' cur' : ''}"><div><b>${names ? names + "'s island" : 'New island'}</b>${r.code === cur ? ' <span class="tag">last played here</span>' : ''}<br><span class="ismall">${[r.d.created && 'started ' + new Date(r.d.created).toLocaleDateString(), seen && 'last played ' + ago(seen)].filter(Boolean).join(' · ')}</span></div>
@@ -261,7 +263,7 @@
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (b.isConnected) { b.dataset.sure = ''; b.textContent = 'Delete'; } }, 4000); return; }
       const code = b.dataset.del; b.disabled = true; b.textContent = 'Deleting...';
       try { await flush(); await rpc('island_trash', { code }); } catch (e) { return islandsPanel("Couldn't delete that island. Check your internet and try again."); }
-      for (const p of [...cache.keys()]) if (p === 'worlds/' + code || p.startsWith('worlds/' + code + '/')) cache.delete(p); persistNow();
+      for (const p of [...cache.keys()]) if (p === 'worlds/' + code || p.startsWith('worlds/' + code + '/')) cache.delete(p); outbox = outbox.filter(o => !(o.p + '/').startsWith('worlds/' + code + '/')); persistNow(); forget(code);
       if (code === LS.get('isl-code')) { await setMyCode(null); location.reload(); } else islandsPanel('That island is deleted.');
     });
   }
@@ -274,10 +276,8 @@
   async function switchTo(code) { await flush(); await setMyCode(code); location.reload(); }
   async function newIsland() {
     const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let code = ''; for (let i = 0; i < 6; i++) code += A[Math.floor(Math.random() * A.length)];
-    let me = {}; try { me = JSON.parse(LS.get('isl-me') || '{}'); } catch (e) { }
-    const members = me.name && me.look ? { [UID]: { name: me.name, look: me.look, seen: Date.now() } } : {}; // keep your character; a brand-new player makes one
-    try { await flush(); await rpc('doc_set', { p: 'worlds/' + code, d: { created: Date.now(), speed: 1, members }, by: UID }); } catch (e) { return islandsPanel("Couldn't start a new island. Check your internet and try again."); }
-    LS.del('isl-area'); await setMyCode(code); location.reload();
+    try { await flush(); await rpc('doc_set', { p: 'worlds/' + code, d: { created: Date.now(), speed: 1, members: {} }, by: UID }); } catch (e) { return islandsPanel("Couldn't start a new island. Check your internet and try again."); }
+    await setMyCode(code); location.reload(); // nobody has joined it yet, so the game starts from the beginning: your character (filled in), the arrival, the tour
   }
   // ---------------------------------------------------------------- push notifications (opt-in card)
   const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
