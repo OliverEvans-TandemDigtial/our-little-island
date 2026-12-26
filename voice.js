@@ -2,6 +2,7 @@
    - Off until each player taps the microphone; nothing is captured or heard before that. Tap again = mute, red phone = leave.
    - Sound goes straight between the two phones (WebRTC, encrypted). Supabase Realtime channel v-<house>-<island> only
      introduces them: presence says who has voice on, broadcast 'sig' carries offers, answers and candidates.
+   - The partner's voice is evened out here (quiet talking is lifted, loud talking is capped) and has its own volume, up to 3x.
    - The microphone also pauses whenever the game is not on screen.
    - Optional relay for networks that block direct calls: window.ISL_CFG.ice = [{ urls, username, credential }]. */
 (function () {
@@ -14,7 +15,7 @@
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const myName = () => { try { return JSON.parse(LS('isl-me') || '{}').name || 'Your partner'; } catch (e) { return 'Your partner'; } };
 
-  let ch = null, on = false, starting = false, muted = false, mic = null, micBtn = null, endBtn = null;
+  let ch = null, on = false, starting = false, muted = false, mic = null, micBtn = null, endBtn = null, volBtn = null;
   const others = new Map(); // peer -> { name, on, muted }: the partner's devices on this island
   const calls = new Map();  // peer -> { pc, sid, audio, q, out, outT, t0, tries, nextTry, ok, warned }
 
@@ -25,16 +26,18 @@
     s.textContent = `#micBtn::before{background-image:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAYAAABWdVznAAAAa0lEQVR4nGNkQANWsiL/kfnHHr9hRFeDovj/rw8oGN0AFmwaz506xcDAwMBw8sRZDDkmnNbhAEzY3I3LuVhtwOccBgYsfsClEAYYka079vgNI7ZgRZZHcSM2v6CLM6JLYnMG3sjDZxtZNgAA+qpBtQw8pi8AAAAASUVORK5CYII=)!important}#micBtn.muted::before,#micBtn.off::before{background-image:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAYAAABWdVznAAAAvElEQVR4nIWRLQ7CQBBG3xActrYYEChEVVMcd+AGPUEVp+AE3IBz0LRNWF0BprW1VYiidjPdbcKob2fn5ZsfqQ7JBJC2RgCyOJpQUfaD6LdYAKAYO56ft/7ntNvPoHXaGgfdNlsATNMAUFcv/FjpdgDq4zkoCoAsjiYNffNrUGhnW+lkMXZOL0EBAGDyi9PJ/REAs1WW/SBW2wVo57IfxPWtIZvTK7czzo7iH813Slsj4hcsuWmnvw4WtNAPPuFPj7bm2hcAAAAASUVORK5CYII=)!important}
 #micBtn.off::before{filter:grayscale(1);opacity:.7}#micBtn.live{box-shadow:0 0 0 2px #8fd16a}#micBtn.wait::before{animation:micWait 1.2s ease-in-out infinite}@keyframes micWait{50%{opacity:.35}}
 #micBtn.talk{box-shadow:0 0 0 3px #fff3c4,0 0 10px 4px rgba(143,209,106,.95)}#micBtn .bdg{background:#4f9a3a!important;border-color:#23501a!important}
-#endBtn::before{background-image:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAYAAABWdVznAAAAU0lEQVR4nGNgoDVgROZYyYr8x6bo2OM3cHWMyAqP3r2D1VRrZRW4RkYrWZH/uBRi08iCyzQYQDeMBV0xsnuhYiguYCLKLejASlbkP64QIkZ+gAEA+78fNxhtiWoAAAAASUVORK5CYII=)!important}#endBtn[hidden]{display:none}#vcBox{display:flex;gap:5px}
-@media (max-width:600px){#vcBox{position:absolute;top:calc(100% + 6px);right:49px}}@media (max-width:600px) and (max-height:640px){#vcBox{right:0}}
+#endBtn::before{background-image:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAYAAABWdVznAAAAU0lEQVR4nGNgoDVgROZYyYr8x6bo2OM3cHWMyAqP3r2D1VRrZRW4RkYrWZH/uBRi08iCyzQYQDeMBV0xsnuhYiguYCLKLejASlbkP64QIkZ+gAEA+78fNxhtiWoAAAAASUVORK5CYII=)!important}#endBtn[hidden],#volBtn[hidden]{display:none}#volBtn::before{background-image:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAYAAABWdVznAAAAdklEQVR4nGNgwAKsZEX+YxNnYGBgYCJGMU4DrGRF/v//9eE/Pk0s+Ky3khX5f+zxG0aspiJjZEPQ2XA/nDt1iuHcqVO4LIMDDE8TpWH6pOkMJ0+cJU6HlazIf2Q8racd7gdsfmFBDgX0EMMIIXw2oosR1IRLDgAPDUjV8CjGqgAAAABJRU5ErkJggg==)!important}#vcBox{display:flex;gap:5px}
+@media (max-width:720px){#vcBox{position:absolute;top:calc(100% + 6px);right:49px;flex-flow:row-reverse wrap;width:max-content;max-width:93px}#micBtn{order:-1}#endBtn{order:1}}@media (max-width:720px) and (max-height:640px){#vcBox{right:0;max-width:none}}
 @media (prefers-reduced-motion:reduce){#micBtn.wait::before{animation:none}}`;
     document.head.appendChild(s);
     const mk = (id, cls, label) => { const b = document.createElement('button'); b.id = id; b.type = 'button'; b.className = 'btn ' + cls; b.innerHTML = '<span></span>'; b.firstChild.textContent = label; return b; };
     micBtn = mk('micBtn', 'ghost', 'Voice'); endBtn = mk('endBtn', '', 'Leave'); endBtn.hidden = true;
     endBtn.setAttribute('aria-label', 'Leave voice chat'); endBtn.title = 'Leave voice chat';
+    volBtn = mk('volBtn', 'ghost', 'Volume'); volBtn.hidden = true; volBtn.setAttribute('aria-label', 'Volume'); volBtn.title = 'Volume';
+    volBtn.onclick = () => { if (window.islVolume) window.islVolume(); };
     micBtn.onclick = () => { if (starting) return; if (on) setMuted(!muted); else turnOn(); };
     endBtn.onclick = () => { turnOff(); toast('Voice chat off'); };
-    const box = document.createElement('div'); box.id = 'vcBox'; box.append(endBtn, micBtn); tr.prepend(box); paint(); // upright phones: a second row under the others, clear of the clock
+    const box = document.createElement('div'); box.id = 'vcBox'; box.append(endBtn, volBtn, micBtn); tr.prepend(box); paint(); // upright phones: a second row under the others, clear of the clock
   }
   const partner = () => [...others.values()].find(o => o.on);
   const connected = () => [...calls.values()].some(c => c.ok);
@@ -44,7 +47,7 @@
     const label = !on ? (p ? p.name + ' is on voice chat. Join in' : 'Turn on voice chat') : muted ? 'Unmute my microphone (V)' : 'Mute my microphone (V)';
     micBtn.setAttribute('aria-label', label); micBtn.title = label; micBtn.firstChild.textContent = !on ? 'Voice' : muted ? 'Muted' : 'Mic on';
     let b = micBtn.querySelector('.bdg'); if (!on && p) { if (!b) { b = document.createElement('i'); b.className = 'bdg'; b.textContent = '!'; micBtn.appendChild(b); } } else if (b) b.remove();
-    endBtn.hidden = !on;
+    endBtn.hidden = !on; volBtn.hidden = !on || !window.islVolume;
   }
   function toast(msg, ms) { const box = document.getElementById('toast'); if (!box) return; const d = document.createElement('div'); d.textContent = msg; if (ms) d.style.animationDuration = ms + 'ms'; box.appendChild(d); while (box.children.length > 3) box.firstChild.remove(); setTimeout(() => d.remove(), ms || 2700); }
 
@@ -54,7 +57,7 @@
     if (!navigator.mediaDevices || !window.RTCPeerConnection) return toast(window.isSecureContext ? "This browser can't do voice chat" : 'Voice chat needs the secure address, starting with https://', 5000);
     starting = true; paint();
     try {
-      session('play-and-record'); // iPhone: the game's usual 'ambient' setting doesn't allow a microphone
+      session('play-and-record'); wakeOut(); // iPhone: the game's usual 'ambient' setting doesn't allow a microphone
       mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (e) {
       session('ambient'); starting = false; paint(); console.warn('voice mic', e);
@@ -68,7 +71,7 @@
   function turnOff() {
     on = false; muted = false; for (const id of [...calls.keys()]) hangUp(id, true);
     if (mic) for (const t of mic.getTracks()) { t.onended = null; t.stop(); } mic = null;
-    session('ambient'); announce(); paint();
+    if (VC) VC.suspend().catch(() => { }); session('ambient'); announce(); paint();
   }
   function setMuted(v) { muted = v; applyMic(); announce(); paint(); toast(v ? 'You are muted' : 'Your microphone is on'); }
   function applyMic() { if (mic) for (const t of mic.getAudioTracks()) t.enabled = !muted && !document.hidden; }
@@ -112,7 +115,7 @@
     calls.set(id, c);
     for (const t of mic.getAudioTracks()) pc.addTrack(t, mic);
     pc.onicecandidate = e => { if (!e.candidate) return; c.out.push(e.candidate.toJSON()); if (!c.outT) c.outT = setTimeout(() => { c.outT = 0; sig(id, { sid, ice: c.out.splice(0) }); }, 150); };
-    pc.ontrack = e => { const a = c.audio = c.audio || new Audio(); a.autoplay = true; a.setAttribute('playsinline', ''); a.srcObject = e.streams[0] || new MediaStream([e.track]); a.play().catch(() => addEventListener('pointerdown', () => a.play().catch(() => { }), { once: true })); };
+    pc.ontrack = e => { const a = c.audio = c.audio || new Audio(); a.autoplay = true; a.setAttribute('playsinline', ''); a.srcObject = e.streams[0] || new MediaStream([e.track]); chain(c, a.srcObject); a.play().catch(() => addEventListener('pointerdown', () => a.play().catch(() => { }), { once: true })); };
     pc.onconnectionstatechange = () => {
       if (calls.get(id) !== c) return; const s = pc.connectionState;
       if (s === 'connected') { const again = c.lost; c.lost = false; c.ok = true; c.tries = 0; c.warned = false; clearTimeout(c.dropT); if (!again) toast('You can talk to ' + nameOf(id) + ' now'); }
@@ -144,16 +147,39 @@
       if (m.ice) c.q = c.q.then(async () => { for (const i of m.ice) await c.pc.addIceCandidate(i).catch(() => { }); });
     }
   }
-  function shut(c) { clearTimeout(c.outT); clearTimeout(c.dropT); c.pc.onconnectionstatechange = c.pc.onicecandidate = c.pc.ontrack = null; try { c.pc.close(); } catch (e) { } if (c.audio) { c.audio.pause(); c.audio.srcObject = null; } }
+  function shut(c) { clearTimeout(c.outT); clearTimeout(c.dropT); c.pc.onconnectionstatechange = c.pc.onicecandidate = c.pc.ontrack = null; try { c.pc.close(); } catch (e) { } if (c.nodes) { for (const n of c.nodes) n.disconnect(); c.nodes = null; } if (c.audio) { c.audio.pause(); c.audio.srcObject = null; } }
   function hangUp(id, tell) { const c = calls.get(id); if (!c) return; calls.delete(id); shut(c); if (tell) sig(id, { bye: 1 }); paint(); }
+
+  // ---------------------------------------------------------------- how loud the partner is
+  // An audio element can't go above 100%, and a voice is only sometimes quiet (further from the phone, talking softly), so the
+  // sound runs through: evening out -> the player's own volume -> a limiter. The element keeps playing, muted, because Chrome
+  // needs it. If this route isn't running or comes out silent, the plain element takes over, so nobody goes unheard.
+  let VC = null, vol = Math.max(0, Math.min(3, parseFloat(LS('isl-voicevol')) || (LS('isl-voicevol') === '0' ? 0 : 1)));
+  function wakeOut() { try { if (!VC) { VC = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); VC.onstatechange = routeAll; } if (VC.state !== 'running') VC.resume().catch(() => { }); } catch (e) { VC = null; } }
+  addEventListener('pointerdown', () => { if (on && VC && VC.state !== 'running') wakeOut(); }, true);
+  function chain(c, stream) {
+    if (VC && !c.nodes) try {
+      const src = VC.createMediaStreamSource(stream), an = c.an = VC.createAnalyser(), even = c.even = VC.createGain(), user = c.user = VC.createGain(), lim = VC.createDynamicsCompressor(), trim = VC.createGain(); trim.gain.value = .8; an.fftSize = 2048;
+      lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .003; lim.release.value = .15;
+      src.connect(an); src.connect(even); even.connect(user); user.connect(lim); lim.connect(trim); trim.connect(VC.destination); c.nodes = [src, an, even, user, lim, trim]; c.buf = new Float32Array(2048); c.sp = .1; c.mute = 0;
+    } catch (e) { console.warn('voice volume', e); }
+    route(c);
+  }
+  function route(c) { if (!c.audio) return; const use = c.boosted = !!(c.nodes && !c.dead && VC.state === 'running'); if (c.user) c.user.gain.value = use ? vol : 0; c.audio.muted = use; c.audio.volume = Math.min(1, vol); }
+  function routeAll() { for (const c of calls.values()) route(c); }
+  function even(c, heard) { // ten times a second: follow how loudly they talk, and bring it to a steady level
+    if (!c.boosted) return; c.an.getFloatTimeDomainData(c.buf); let e = 0; for (const v of c.buf) e += v * v; const rms = Math.sqrt(e / c.buf.length);
+    c.mute = heard > .02 && rms === 0 ? c.mute + 1 : 0; if (c.mute > 15) { c.dead = true; return route(c); }
+    if (rms > .006) { c.sp += (rms - c.sp) * (rms > c.sp ? .12 : .05); c.even.gain.setTargetAtTime(Math.max(.8, Math.min(4, .1 / c.sp)), VC.currentTime, .4); }
+  }
 
   // the button glows while the partner is talking
   let quiet = 0;
   setInterval(() => {
     if (!on || !micBtn) return; let lvl = 0;
-    for (const c of calls.values()) if (c.ok) for (const r of c.pc.getReceivers()) { const s = r.getSynchronizationSources && r.getSynchronizationSources()[0]; if (s && s.audioLevel > lvl) lvl = s.audioLevel; }
+    for (const c of calls.values()) if (c.ok) { let l = 0; for (const r of c.pc.getReceivers()) { const s = r.getSynchronizationSources && r.getSynchronizationSources()[0]; if (s && s.audioLevel > l) l = s.audioLevel; } even(c, l); lvl = Math.max(lvl, l); }
     if (lvl > .02) quiet = Date.now() + 350; micBtn.classList.toggle('talk', Date.now() < quiet);
-  }, 150);
+  }, 100);
 
   // ---------------------------------------------------------------- start once the island is on screen
   function watch() {
@@ -162,5 +188,6 @@
     new MutationObserver(go).observe(hud, { attributes: true, attributeFilter: ['hidden'] }); go();
   }
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', watch); else watch();
-  window.__voice = { state: () => ({ on, muted, partner: partner() || null, calls: [...calls.values()].map(c => ({ state: c.pc.connectionState, tries: c.tries })) }) };
+  window.__voice = { vol: () => vol, setVol: v => { vol = Math.max(0, Math.min(3, +v || 0)); try { localStorage.setItem('isl-voicevol', String(vol)); } catch (e) { } routeAll(); }, talking: () => on && Date.now() < quiet + 700,
+    levels: () => [...calls.values()].map(c => ({ boosted: !!c.boosted, even: c.even ? c.even.gain.value : 0, vol: c.user ? c.user.gain.value : 0, muted: c.audio ? c.audio.muted : null, elvol: c.audio ? c.audio.volume : null, ctx: VC ? VC.state : null })), state: () => ({ on, muted, partner: partner() || null, calls: [...calls.values()].map(c => ({ state: c.pc.connectionState, tries: c.tries })) }) };
 })();

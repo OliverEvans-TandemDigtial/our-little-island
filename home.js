@@ -1,5 +1,5 @@
 /* Our Little Island: own-home runtime (Dec 16).
-   Stands in for the claude.ai artifact runtime, so game.js runs unchanged: window.claude.use('db' | 'user' | 'room').
+   Stands in for the claude.ai artifact runtime, so game.js runs unchanged: window.claude.use('db' | 'user' | 'room' | 'sample').
    - db: Firestore-style docs kept in Supabase (table docs, reached only through key-checked RPCs), with a local cache
      and an outbox so the game opens and saves offline and catches up when the phone is back online.
    - live changes: the database broadcasts every write on channel h-<house key>; clients refresh from it.
@@ -221,7 +221,17 @@
 
   // ---------------------------------------------------------------- the runtime the game asks for
   const user = { id: async () => UID };
-  window.claude = { use: async name => { if (name === 'db') return db; if (name === 'user') return user; if (name === 'room') return roomNS; throw Object.assign(new Error('not here'), { code: 'not_granted' }); } };
+  // ---------------------------------------------------------------- villager chat: the edge function 'villager' asks Google Gemini (its key is kept there, never here)
+  // Any trouble is thrown, and the game carries on with the villager's ready-written lines. When the free allowance is used up it isn't asked again for a while.
+  let aiRest = 0;
+  const sample = async messages => {
+    if (Date.now() < aiRest || !navigator.onLine) throw new Error('villagers are resting');
+    const { data, error } = await Promise.race([sb.functions.invoke('villager', { body: { k: HOUSE, messages } }), new Promise((_, r) => setTimeout(() => r(new Error('timeout')), 15000))]);
+    if (error || !data || !data.text) { aiRest = Date.now() + (data && data.wait || 0) * 1000; throw new Error(data && data.error || 'unavailable'); }
+    return { text: data.text };
+  };
+  sample.note = "Villagers' replies are written by Google's AI. What you type is sent to Google, so leave private things out.";
+  window.claude = { use: async name => { if (name === 'sample') return sample; if (name === 'db') return db; if (name === 'user') return user; if (name === 'room') return roomNS; throw Object.assign(new Error('not here'), { code: 'not_granted' }); } };
   // keep a copy of the list so nudges can tell what changed
   setInterval(() => { for (const [p, d] of cache) if (/\/state\/todo$/.test(p) && d && !pending(p)) lastTodo[p] = clone(d.items || []); }, 2000);
   flush();
