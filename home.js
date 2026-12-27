@@ -180,7 +180,7 @@
       if (last && last.id && !last.tr) last.d = clone(cache.get(p)); // still waiting to go: fold this change into it
       else outbox.push({ op: 'set', p, d: clone(cache.get(p)), b, id: rid() + rid() });
     } else outbox.push({ op, p, d: clone(d) });
-    persist(); flush(); nudges(op, p, d);
+    persist(); flush(); nudges(op, p, d, !b);
     return Promise.resolve();
   }
   function doc(p) {
@@ -274,13 +274,14 @@
     if (!CFG.url) return; const t = Date.now(); if (notifyAt[kind] && t - notifyAt[kind] < 20000) return; notifyAt[kind] = t;
     sb.functions.invoke('notify', { body: { k: HOUSE, from: UID, kind, body } }).catch(() => { });
   }
-  function nudges(op, p, d) {
+  function nudges(op, p, d, fresh) {
     try {
       if (!/^worlds\//.test(p) || op === 'delete') return;
       const rest = p.split('/').slice(2).join('/'), n = myName();
       if (partnerHere && rest !== 'state/todo') return; // they are playing right now and see it in the game
       if (/^gifts\//.test(rest) && op === 'set' && d && d.from === UID && !d.opened) notify('gift', n + ' left you a present on the doorstep 🎁');
       else if (/^letters\//.test(rest) && op === 'set' && d && d.from === UID) notify('letter', n + ' sent you a letter ✉️');
+      else if (/^memories\//.test(rest) && op === 'set' && fresh && d && d.by === UID && d.kind === 'wish' && d.notes && d.notes[UID]) notify('letter', n + ' wrote you a note on a bench ✉️');
       else if (rest === 'state/todo' && op === 'set' && d && !partnerHere) {
         const before = lastTodo[p] || [], ids = new Set(before.map(i => i.id)), was = new Map(before.map(i => [i.id, i]));
         for (const i of d.items || []) {
