@@ -1,0 +1,17 @@
+{
+  "name": "our-little-island-tests",
+  "private": true,
+  "description": "Checks that run before a change goes live. See README.md",
+  "scripts": {
+    "test": "node static.js && node buttons.js",
+    "static": "node static.js",
+    "buttons": "node buttons.js"
+  },
+  "devDependencies": {
+    "acorn": "8.15.0",
+    "acorn-walk": "8.3.4",
+    "eslint": "9.39.1",
+    "globals": "16.5.0",
+    "playwright": "1.63.0"
+  }
+}
