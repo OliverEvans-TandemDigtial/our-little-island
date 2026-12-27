@@ -1,6 +1,6 @@
 // Reads the code without running it and fails on the mistakes that leave a button dead. Takes a few seconds. See README.md
 const fs = require('fs'), path = require('path'), acorn = require('acorn'), walk = require('acorn-walk'), { Linter } = require('eslint'), globals = require('globals');
-const ROOT = process.env.SITE ? path.resolve(process.env.SITE) : path.join(__dirname, '..'), FILES = ['game.js', 'home.js', 'voice.js', 'gift.js', 'i18n.js', 'i18n-it.js'].filter(f => fs.existsSync(path.join(ROOT, f)));
+const ROOT = process.env.SITE ? path.resolve(process.env.SITE) : path.join(__dirname, '..'), FILES = fs.readdirSync(ROOT).filter(f => f.endsWith('.js') && f !== 'sw.js');
 const src = Object.fromEntries(FILES.map(f => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')])), html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const bad = []; const say = (f, line, m) => bad.push(`${f}:${line}  ${m}`);
 const BUILTIN = new Set([...Object.keys(globals.browser), ...Object.keys(globals.es2021), 'event', 'this', 'document']);

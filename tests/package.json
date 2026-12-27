@@ -3,7 +3,7 @@
   "private": true,
   "description": "Checks that run before a change goes live. See README.md",
   "scripts": {
-    "test": "node static.js && node buttons.js",
+    "test": "node static.js && node holidays.js && node buttons.js && node world.js",
     "static": "node static.js",
     "buttons": "node buttons.js"
   },

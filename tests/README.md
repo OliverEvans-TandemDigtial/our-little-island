@@ -7,6 +7,7 @@ cd tests && npm install
 node static.js                 # a few seconds: reads the code
 node buttons.js                # a few minutes: taps every button on every screen
 node world.js                  # a few minutes: taps the things in every place and room
+node holidays.js               # a minute: opens the game on each special day
 node buttons.js pocket         # one screen from screens.js. V=1 prints progress, ALL=1 tries every item in long lists
 node world.js village          # one place
 SITE=/some/copy node static.js # check another copy of the site
@@ -19,10 +20,12 @@ They use a pretend save, never a real island.
 - **static.js**: a button calling a function the page cannot see (the dead "Open the map" button, December 2026), names that do not exist, buttons wired to an old copy of a function, and buttons no code ever uses.
 - **buttons.js**: taps each button where it really is on the screen, as a finger would. It fails if the tap causes an error, changes nothing, or lands on something covering the button. Windows a tap opens are searched too.
 - **world.js**: stands beside each different thing in every place and room and taps it.
+- **holidays.js**: opens the game on each special day and checks the picture and Play lead to a home screen you can use.
 
 ## When you change the game
 
 - **New window:** add a line to `screens.js`, unless a button on a listed screen already opens it.
+- **New special day:** add its date to `holidays.js`.
 - **New place:** add it to `PLACES` in `world.js`.
 - **A tap that rightly changes nothing** goes in `QUIET` in `screens.js`, with the reason.
 - **Test by tapping the button**, never only by calling the function behind it. That is how the map button was missed.
