@@ -5541,6 +5541,7 @@ function openMenu() {
   $('#mBody').onclick = e => { // assigned, not added: the menu redraws itself, and added listeners would pile up
     const c = e.target.closest('[data-ctl]'); if (c) { settings.controls = c.dataset.ctl; saveSettings(); applyControls(); openMenu(); }
     const zm = e.target.closest('[data-zm]'); if (zm) { if (zm.dataset.zm === 'full') { closeModal(); goFull(); } else zoomBy(+zm.dataset.zm); return; }
+    const dn = e.target.closest('[data-day]'); if (dn) { dayNudgeSet(dn.dataset.day); return; }
     const nu = e.target.closest('[data-nudge]'); if (nu) { nudgeSet(nu.dataset.nudge === 'true'); return; }
     const sn = e.target.closest('[data-snd]'); if (sn) { settings.sound = sn.dataset.snd === 'true'; saveSettings(); if (settings.sound) { audioOn(); sfx('pickup'); } openMenu(); return; }
     const tm = e.target.closest('[data-time]'); if (tm) { setClock(tm.dataset.time); openMenu(); }
@@ -5567,8 +5568,33 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 window.islVolume = () => { if (openPanel === 'volume') return closeModal(); modal('Volume', volRows(), 'volume'); const h = $('#mBody h3'); if (h) h.remove(); };
 const saveLine = () => db && db.local ? 'The island saves by itself, on this device only.' : `The island saves by itself, online, and is shared with your partner.${ROOM ? '' : ' You are not connected live right now, so you may not see each other walking about.'}`;
 // notifications (site only): the nudges home.js sends when a present, letter or list item arrives
-const nudgeChips = () => { const N = window.islNudge; if (!onSite() || !N || !N.can()) return ''; const on = N.on(); return `<h3>Notifications</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${on === v ? ' sel' : ''}" data-nudge="${v}">${l}</button>`).join('')}</div><p class="small">A nudge on this device when your partner leaves you a present, writes, adds to your list or arrives on the island.</p>`; };
+const nudgeChips = () => { const N = window.islNudge; if (!onSite() || !N || !N.can()) return ''; const on = N.on(); return `<h3>Notifications</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${on === v ? ' sel' : ''}" data-nudge="${v}">${l}</button>`).join('')}</div><p class="small">A nudge on this device when your partner leaves you a present, writes, adds to your list or arrives on the island.</p>${dayNudgeHtml()}`; };
 async function nudgeSet(on) { let r; try { r = await window.islNudge.set(on); } catch (e) { r = 'error'; } if (on && r !== 'granted') toast(r === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings first' : 'Could not turn notifications on. Try again in a moment'); if (openPanel === 'menu') openMenu(); }
+// ---- the daily nudge (Dec 27, Oliver picked "a gentle daily nudge"): off until you choose a time, at most one a day, and only when
+// something got ready since you last played. The server sends it (edge function daily, every hour); the game only tells it what is
+// coming up on the island (state/soon) and when this player wants it (data/users/<uid>/nudge, each player their own).
+let DAYN = 'off';
+const dayDoc = () => db.doc('data/users/' + ME.uid + '/nudge');
+const dayNudgeHtml = () => `<p><b>Daily nudge</b></p><div class="chips">${[['off', 'Off'], ['morning', 'Morning'], ['evening', 'Evening']].map(([v, l]) => `<button class="chip${DAYN === v ? ' sel' : ''}" data-day="${v}">${l}</button>`).join('')}</div><p class="small">One a day at most, around 9 in the morning or 6 in the evening, and only when crops or animals are waiting for you. Just for you: your partner picks their own.</p>`;
+async function dayNudgeSet(v) {
+  if (v !== 'off' && !window.islNudge.on()) { await nudgeSet(true); if (!window.islNudge.on()) return; } // it needs notifications on this phone
+  DAYN = v; let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { }
+  W('nudge', () => dayDoc().set({ when: v, tz })); soonSave(); if (openPanel === 'menu') openMenu();
+}
+let soonWas = '', soonDoc = [];
+function soonList(t = now()) { // the next thing of each kind to be ready, and what already is (with when we first saw it)
+  const ev = [], H = 3600000, old = k => { const e = soonDoc.find(e => e.k === k && e.t <= t); return e ? e.t : t; };
+  const add = (k, p, at) => { const e = ev.find(e => e.k === k && (e.t <= t) === (at <= t)); if (!e) ev.push({ k, p, t: at }); else e.t = Math.min(e.t, at); };
+  for (const key in PLOTS) { const q = PLOTS[key], i = plotInfo(q, t); if (!i || i.dead) continue; const p = q.crop === 'hay' ? 'hay' : q.crop === 'sweetcorn' ? 'corn cobs' : PLURAL[q.crop] || CROPS[q.crop].name + 's';
+    if (i.ready) { add(q.crop, p, old(q.crop)); continue; } for (let h = 1; h <= 72; h++) { const j = plotInfo(q, t + h * H); if (!j || j.dead) break; if (j.ready) { add(q.crop, p, Math.ceil((t + h * H) / H) * H); break; } } }
+  const an = Object.values(FARMD.a || {}), made = x => an.reduce((n, a) => n + aReady(a, x), 0), m0 = made(t); if (m0) add('animals', '', old('animals'));
+  for (let h = 1; an.length && h <= 48; h++) if (made(t + h * H) > m0) { add('animals', '', Math.ceil((t + h * H) / H) * H); break; }
+  return ev.sort((a, b) => a.t - b.t || (a.k < b.k ? -1 : 1)).slice(0, 16);
+}
+function soonSave() { if (!STARTED || !CODE || !db || DEMO || !onSite()) return; const ev = soonList(), s = JSON.stringify(ev); if (s === soonWas) return; soonWas = s; soonDoc = ev; const p = wpath('state/soon'); W(p, () => db.doc(p).set({ ev })); }
+{ const _sw = subscribeWorld; subscribeWorld = function () { _sw(); if (!onSite()) return; dayDoc().get().then(s => { DAYN = s.exists && s.data().when || 'off'; }).catch(() => { });
+  db.doc(wpath('state/soon')).onSnapshot(s => { soonDoc = s.exists ? s.data().ev || [] : []; soonWas = JSON.stringify(soonDoc); }); setInterval(() => { try { soonSave(); } catch (e) { console.warn('soon', e); } }, 60000); }; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) try { soonSave(); } catch (e) { console.warn('soon', e); } });
 // ---- back to the menu and logging out (Dec 25). Both reload the page, which is the one clean way to stop the island, the live
 // connection and voice chat. Everything still waiting to be saved is written first, so nothing is lost.
 async function settleSaves(ms, online) { // true once it is safe to go. online = it must have reached the shared save, not just this device
