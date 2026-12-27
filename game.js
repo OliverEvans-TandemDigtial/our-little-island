@@ -14,7 +14,14 @@ const DEMO = location.hash.startsWith('#demo');
 // ============================================================ rng / noise
 function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function h2(x, y, s = 0) { let h = (x * 374761393 + y * 668265263 + s * 982451653) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-function vn(x, y, s) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const a = h2(xi, yi, s), b = h2(xi + 1, yi, s), c = h2(xi, yi + 1, s), d = h2(xi + 1, yi + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+// the painting loops ask for thousands of points inside the same noise square, so its four corners are kept (one slot per seed and
+// neighbourhood): same numbers, about a third of the work (Dec 27, faster loading)
+const VN_K = new Int32Array(3 * 1024).fill(-2147483648), VN_V = new Float64Array(4 * 1024);
+function vn(x, y, s) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), q = (s * 37 ^ yi * 5 ^ xi) & 1023, k = q * 3, j = q * 4;
+  if (VN_K[k] !== xi || VN_K[k + 1] !== yi || VN_K[k + 2] !== s) { VN_K[k] = xi; VN_K[k + 1] = yi; VN_K[k + 2] = s; VN_V[j] = h2(xi, yi, s); VN_V[j + 1] = h2(xi + 1, yi, s); VN_V[j + 2] = h2(xi, yi + 1, s); VN_V[j + 3] = h2(xi + 1, yi + 1, s); }
+  const a = VN_V[j], b = VN_V[j + 1], c = VN_V[j + 2], d = VN_V[j + 3]; return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
 function fbm(x, y, s) { return vn(x, y, s) * .6 + vn(x * 2.1, y * 2.1, s + 7) * .3 + vn(x * 4.3, y * 4.3, s + 13) * .1; }
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -29,7 +36,16 @@ const CX = 28 + OX, CY = 19.5, RX = 22, RY = 15;
 // Dec 15 (Oliver: more room, less pinch): the whole island moved OX tiles east on a wider map to make room for a WEST MEADOW,
 // and two fills widen the neck to the east meadow. The noise is sampled OX tiles back so the old coastline keeps its shape.
 const islandD0 = (px, py) => Math.min(islandDMain(px, py), meadowD(px, py));
-function islandD(px, py) { return Math.min(islandD0(px, py), westD(px, py)); }
+// how far out from the island's middle a pixel is (under 1 = land): the nearest of its three shapes. Each shape's noise moves it by at most
+// .17, so a shape that is further off than that isn't worked out at all. The whole map is worked out once and kept while it is painted.
+let ISD = null;
+function islandD(px, py) {
+  if (ISD && px >= 0 && py >= 0 && px < WPX && py < HPX) return ISD[py * WPX + px];
+  let w = 9; for (const [x, y, rx, ry] of LOBES) { const a = (px / T - x) / rx, b = (py / T - y) / ry; w = Math.min(w, a * a + b * b); }
+  const mx = (px / T - CX) / RX, my = (py / T - CY) / RY, ex = (px / T - MX) / MRX, ey = (py / T - MY) / MRY, m = Math.sqrt(mx * mx + my * my), e = Math.sqrt(ex * ex + ey * ey); w = Math.min(9, Math.sqrt(w));
+  const near = Math.min(m, e, w) + .34; let d = 99;
+  if (m <= near) d = islandDMain(px, py); if (e <= near) d = Math.min(d, meadowD(px, py)); if (w <= near) d = Math.min(d, westD(px, py)); return d;
+}
 const WM = { x: 15, y: 21, rx: 12.5, ry: 13.5 }; // the west meadow (tiles)
 const LOBES = [[WM.x, WM.y, WM.rx, WM.ry], [OX + 3, 21, 10, 17], [OX + 47, 10, 7, 4.5], [OX + 42, 29, 8, 5.5]]; // meadow, join to the old west shore, neck fills top and bottom
 function westD(px, py) { let d = 9; for (const [x, y, rx, ry] of LOBES) d = Math.min(d, Math.hypot((px / T - x) / rx, (py / T - y) / ry)); return d + (fbm(px / 50, py / 50, 17) - .5) * .24 + (fbm(px / 13, py / 13, 5) - .5) * .05; }
@@ -54,12 +70,13 @@ function buildClasses() {
   const X = DOOR_X * T + 8;
   if (!PATHS.length) PATHS.push([[(48 + OX) * T, (PASTURE.gateY) * T + 8], [PASTURE.x0 * T, PASTURE.gateY * T + 8]]); // Dec 14: east meadow path to the pasture gate
   if (PATHS.length < 2) PATHS.push([[X + 8, DOOR_Y * T + 2], [X + 8, shoreY * T]], [[X, FARM.gateY * T + 8], [(FARM.x1 + 1) * T, FARM.gateY * T + 8]], [[X, (DOOR_Y + 1) * T + 4], [(35 + OX) * T, (DOOR_Y + 1) * T + 4]]);
+  ISD = null; const far = new Float64Array(WPX * HPX); for (let py = 0, i = 0; py < HPX; py++) for (let px = 0; px < WPX; px++) far[i++] = islandD(px, py); ISD = far;
   for (let py = 0; py < HPX; py++) for (let px = 0; px < WPX; px++) {
-    const d = islandD(px, py); let c = 0;
+    const d = far[py * WPX + px]; let c = 0;
     if (d < 1) {
       c = d > .845 + (fbm(px / 18, py / 18, 9) - .5) * .07 ? 1 : 2;
-      let pd = 1e9; for (const s of PATHS) pd = Math.min(pd, segD(px, py, s[0], s[1]));
-      if (pd < 8.5 + (fbm(px / 7, py / 7, 31) - .5) * 1.2 && c === 2) c = 3; // nearly straight: the AI edge strips add the ragged grass
+      let pd = 1e9; if (c === 2) for (const s of PATHS) pd = Math.min(pd, segD(px, py, s[0], s[1]));
+      if (pd < 10 && pd < 8.5 + (fbm(px / 7, py / 7, 31) - .5) * 1.2 && c === 2) c = 3; // nearly straight: the AI edge strips add the ragged grass
     }
     CLS[py * WPX + px] = c;
   }
@@ -372,10 +389,17 @@ function edgeStrip(n) {
 }
 // dirt path <-> sand (and dirt <-> cobbles): no hard line between two low grounds. Near the border each side breaks into clumps of the other,
 // thinning out over ~8 px, so the path fades into the beach the way Stardew's paths do (Oliver, Dec 9).
+// which kinds of ground are within a tile or so of each 16 px square: most squares are all grass or all sea, and have no edges to look for
+function nearKinds(cl) {
+  const w = Math.ceil(WPX / 16), h = Math.ceil(HPX / 16), a = new Uint16Array(w * h), out = new Uint16Array(w * h), rim = 1 << cl(-1, -1);
+  for (let y = 0, i = 0; y < HPX; y++) for (let x = 0; x < WPX; x++) a[(y >> 4) * w + (x >> 4)] |= 1 << CLS[i++];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) m |= x + dx < 0 || y + dy < 0 || x + dx >= w || y + dy >= h ? rim : a[(y + dy) * w + x + dx]; out[y * w + x] = m; }
+  return { at: (x, y) => out[(y >> 4) * w + (x >> 4)] };
+}
 function lowBlend(D, cl, box) { // box {x0, y0, w, h}: D holds only that window (the path tool repaints a few tiles)
-  const B = box || { x0: 0, y0: 0, w: WPX, h: HPX }, W = B.w, pair = (a, b) => (a === 3 && (b === 1 || b === 5)) || (b === 3 && (a === 1 || a === 5)), R = 8;
+  const B = box || { x0: 0, y0: 0, w: WPX, h: HPX }, W = B.w, pair = (a, b) => (a === 3 && (b === 1 || b === 5)) || (b === 3 && (a === 1 || a === 5)), R = 8, K = box ? null : nearKinds(cl);
   for (let y = B.y0; y < B.y0 + B.h; y++) for (let x = B.x0; x < B.x0 + B.w; x++) {
-    const c = cl(x, y); if (c !== 1 && c !== 3 && c !== 5) continue;
+    const c = cl(x, y); if (c !== 1 && c !== 3 && c !== 5) continue; if (K) { const m = K.at(x, y); if (!(m & 8) || !(m & 34)) continue; }
     let best = 99, oc = 0;
     for (let dy = -R; dy <= R; dy += 2) for (let dx = -R; dx <= R; dx += 2) { const o = cl(x + dx, y + dy); if (o !== c && pair(c, o)) { const d = Math.hypot(dx, dy); if (d < best) { best = d; oc = o; } } }
     if (!oc) continue;
@@ -386,10 +410,10 @@ function lowBlend(D, cl, box) { // box {x0, y0, w, h}: D holds only that window 
 function edgeStrips(D, cl, loSet = [1, 3, 5], box) {
   const S = { top: edgeStrip('top'), bottom: edgeStrip('bottom'), left: edgeStrip('left'), right: edgeStrip('right') };
   if (!S.top || !S.bottom || !S.left || !S.right) return false;
-  const B = box || { x0: 0, y0: 0, w: WPX, h: HPX }, W = B.w, hi = c => c === 2 || c === 7, lo = c => loSet.includes(c), R = 10, src = new Uint8ClampedArray(D);
+  const B = box || { x0: 0, y0: 0, w: WPX, h: HPX }, W = B.w, hi = c => c === 2 || c === 7, lo = c => loSet.includes(c), R = 10, src = new Uint8ClampedArray(D), K = box ? null : nearKinds(cl), loM = loSet.reduce((a, c) => a | 1 << c, 0);
   const dist = (x, y, dx, dy, want) => { for (let k = 1; k <= R; k++) { const c = cl(x + dx * k, y + dy * k); if (want(c)) return [k, c]; if (!(hi(c) || lo(c))) return null; } return null; };
   for (let y = B.y0; y < B.y0 + B.h; y++) for (let x = B.x0; x < B.x0 + B.w; x++) {
-    const c = cl(x, y), isLo = lo(c); if (!isLo && !hi(c)) continue;
+    const c = cl(x, y), isLo = lo(c); if (!isLo && !hi(c)) continue; if (K) { const m = K.at(x, y); if (!(m & 132) || !(m & loM)) continue; }
     const want = isLo ? hi : lo; let best = null;
     // which strip: grass above a low pixel -> top strip; grass below -> bottom; grass left -> left; grass right -> right
     for (const [dir, dx, dy] of isLo ? [['top', 0, -1], ['bottom', 0, 1], ['left', -1, 0], ['right', 1, 0]] : [['top', 0, 1], ['bottom', 0, -1], ['left', 1, 0], ['right', -1, 0]]) {
@@ -546,6 +570,32 @@ function drawPierIsland(g) {
   if (st) { sx.globalCompositeOperation = 'destination-out'; sx.fillRect(0, 0, c.width, Math.max(0, shoreY * T - top - 4)); } // no water shadow up on the sand
   g.drawImage(sh, x0 + 5, top + 6); g.drawImage(c, x0, top);
 }
+// how many pixels each bit of water is from the shore (1 to 3, 9 = further): foam goes there. far (tiles from land) skips the open sea.
+function shoreDist(land, far) {
+  const W = WPX, H = HPX, row = new Uint8Array(W * H).fill(9), out = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) { const o = y * W; for (let x = 0; x < W; x++) if (land(CLS[o + x], x)) for (let d = -3; d <= 3; d++) { const q = x + d, a = d < 0 ? -d : d || 1; if (q >= 0 && q < W && row[o + q] > a) row[o + q] = a; } }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (CLS[i] !== 0) continue; let m = 9; if (!far || far[i] < 5) for (let dy = -3; dy <= 3; dy++) { if (y + dy < 0 || y + dy >= H) continue; const r = row[i + dy * W]; if (r < 9) { const a = dy < 0 ? -dy : dy; m = Math.min(m, r > a ? r : a); } } out[i] = m; }
+  return out;
+}
+// the four water frames: depth colour (0 deep to 3 shallow), slow light patches, foam along the shore, and short glints that blink
+function paintSea(dist, sea, depth, sand) {
+  const n32 = h => { const [r, g, b] = hexC(h); return (255 << 24 | b << 16 | g << 8 | r) >>> 0; }, w = C.w.map(n32), foam = n32(C.foam), glint = n32(C.glint), W = WPX, H = HPX, dep = new Uint8Array(W * H).fill(9);
+  for (let i = 0; i < W * H; i++) if (sea(CLS[i])) dep[i] = depth(i);
+  for (let f = 0; f < 4; f++) {
+    const c = mk(W, H), x2 = c.getContext('2d'), wi = x2.createImageData(W, H), O = new Uint32Array(wi.data.buffer);
+    for (let y = 0; y < H; y++) { const cy = Math.floor(y / 11), my = y - cy * 11;
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x, d = dep[i]; if (d === 9) continue; const m = dist[i]; let col = 0;
+        if (m === 1 && (f < 2 || h2(x, y, 90) < .5)) col = foam; else if (m === 2 && (f === 1 || f === 2) && h2(x, y, 91 + f) < .7) col = foam; else if (sand && m === 3 && f === 2 && h2(x, y, 95) < .45) col = w[4];
+        else {
+          if (m > 3 && my < 8) { const cx = Math.floor(x / 20), hh = h2(cx, cy, 99), gx = cx * 20 + Math.floor(hh * 14); if (x >= gx && x < gx + 4 && my === Math.floor(h2(cx, cy, 98) * 8)) { const sh = (f + Math.floor(hh * 4)) % 4; if (x >= gx + (sh === 1 ? 1 : 0) && x < gx + [3, 4, 2, 0][sh]) col = sh === 1 ? foam : glint; } }
+          if (!col) col = d === 3 || fbm(x / 22 + f * .05, y / 10, 61) > .62 ? w[3] : w[d];
+        }
+        O[i] = col;
+      } }
+    x2.putImageData(wi, 0, 0); WATER.push(c);
+  }
+}
 function buildGround() {
   GROUND = mk(WPX, HPX); const g = GROUND.getContext('2d'); const im = g.createImageData(WPX, HPX), D = im.data;
   const put = (i, c) => { const [r, gg, b] = hexC(c); D[i * 4] = r; D[i * 4 + 1] = gg; D[i * 4 + 2] = b; D[i * 4 + 3] = 255; };
@@ -585,31 +635,9 @@ function buildGround() {
   if (IMG['coast/boardwalk-kit'] && IMG['coast/pier-rails']) drawBoardwalkVillage(g, 4); else drawPierIsland(g); // the island jetty is built from the same boardwalk kit as Larkhaven's piers
   // water frames with foam and glints
   WATER = []; // buildGround runs twice (before and after the textures load)
-  const dist = new Uint8Array(WPX * HPX);
-  for (let y = 0; y < HPX; y++) for (let x = 0; x < WPX; x++) {
-    if (CLS[y * WPX + x] !== 0) continue; let m = 9;
-    for (let dy = -3; dy <= 3 && m > 1; dy++) for (let dx = -3; dx <= 3; dx++) { const c = cl(x + dx, y + dy); if (c === 1 || c === 2) { const dd = Math.max(Math.abs(dx), Math.abs(dy)); if (dd < m) m = dd; } }
-    dist[y * WPX + x] = m;
-  }
-  for (let f = 0; f < 4; f++) {
-    const c = mk(WPX, HPX), x2 = c.getContext('2d'), wi = x2.createImageData(WPX, HPX), W = wi.data;
-    for (let y = 0; y < HPX; y++) for (let x = 0; x < WPX; x++) {
-      const i = y * WPX + x; if (CLS[i] !== 0 && CLS[i] !== 4) continue;
-      const d = islandD(x, y); let col = d < 1.07 ? C.w[3] : d > 1.32 ? C.w[1] : C.w[2];
-      if (d > 1.5) col = C.w[0];
-      const n = fbm(x / 22 + f * .05, y / 10, 61); if (n > .62 && d > 1.07) col = C.w[3];
-      const m = dist[i];
-      if (m === 1 && ((f < 2) || h2(x, y, 90) < .5)) col = C.foam;
-      else if (m === 2 && (f === 1 || f === 2) && h2(x, y, 91 + f) < .7) col = C.foam;
-      else if (m === 3 && f === 2 && h2(x, y, 95) < .45) col = C.w[4];
-      // glints: short dashes in a grid of cells
-      const cx = Math.floor(x / 20), cy = Math.floor(y / 11), hh = h2(cx, cy, 99), gx = cx * 20 + Math.floor(hh * 14), gy = cy * 11 + Math.floor(h2(cx, cy, 98) * 8);
-      const ph = Math.floor(hh * 4), sh = ((f + ph) % 4);
-      if (m > 3 && y === gy && x >= gx + (sh === 1 ? 1 : 0) && x < gx + (sh === 0 ? 3 : sh === 1 ? 4 : sh === 2 ? 2 : 0)) col = sh === 1 ? C.foam : C.glint;
-      const [r, gg, b] = hexC(col); W[i * 4] = r; W[i * 4 + 1] = gg; W[i * 4 + 2] = b; W[i * 4 + 3] = 255;
-    }
-    x2.putImageData(wi, 0, 0); WATER.push(c);
-  }
+  const dist = shoreDist(c => c === 1 || c === 2, null);
+  paintSea(dist, c => c === 0 || c === 4, i => { const d = ISD ? ISD[i] : islandD(i % WPX, i / WPX | 0); return d > 1.5 ? 0 : d < 1.07 ? 3 : d > 1.32 ? 1 : 2; }, true);
+  ISD = null; // only needed while painting
   if (IMG['coast/boardwalk-kit'] && IMG['coast/pier-rails']) foamBoardwalkVillage(4);
   // soil tiles
   for (const wet of [0, 1]) for (let v = 0; v < 3; v++) {
@@ -2031,7 +2059,7 @@ let SHOP = shopNorm(null), shopRedraw = null;
 function shopNorm(d) {
   d = d || {}; const slots = Array.from({ length: SLOTS }, (_, i) => { const s = (d.slots || [])[i]; return s && PRICE[s.k] && s.n > 0 ? { k: s.k, n: s.n | 0 } : null; });
   const crate = (d.crate || []).filter(c => c && PRICE[c.k] && c.n > 0).map(c => ({ k: c.k, n: c.n | 0, due: +c.due || 0 }));
-  return { slots, crate, t0: +d.t0 || 0, till: +d.till || 0, purse: +d.purse || 0, sold: { ...(d.sold || {}) }, last: [...(d.last || [])], done: { ...(d.done || {}) }, paid: { ...(d.paid || {}) }, plots: { ...(d.plots || {}) }, first: +d.first || 0, day: d.day ? { d: d.day.d, n: { ...(d.day.n || {}) } } : null };
+  return { slots, crate, t0: +d.t0 || 0, till: +d.till || 0, purse: +d.purse || 0, sold: { ...(d.sold || {}) }, last: [...(d.last || [])], done: { ...(d.done || {}) }, paid: { ...(d.paid || {}) }, plots: { ...(d.plots || {}) }, first: +d.first || 0, jp: { ...(d.jp || {}) }, day: d.day ? { d: d.day.d, n: { ...(d.day.n || {}) } } : null };
 }
 const shopStock = s => s.slots.reduce((a, x) => a + (x ? x.n : 0), 0);
 function shopSettle(s0, t) { // pure: the shop with every sale up to time t applied
@@ -2628,23 +2656,8 @@ function buildVillageGround() {
   const PIER_H = !!IMG['coast/pier-h-mid']; // the piers stand on legs: the water runs on under them, no foam line round their edge
   // water: depth by distance to land (in tiles), foam right at the edge
   const td = seaBands(c => c !== 0 && c !== 6);
-  const dist = new Uint8Array(WPX * HPX);
-  for (let y = 0; y < HPX; y++) for (let x = 0; x < WPX; x++) { if (CLS[y * WPX + x] !== 0) continue; let m = 9; if (td[y * WPX + x] >= 5) { dist[y * WPX + x] = 9; continue; } for (let dy = -3; dy <= 3 && m > 1; dy++) for (let dx = -3; dx <= 3; dx++) { if (x + dx < 0 || y + dy < 0 || x + dx >= WPX || y + dy >= HPX) continue; const c = cl(x + dx, y + dy); if (c !== 0 && !(c === 6 && ((x + dx >= 84 * T && PIER_H) || IMG['coast/boardwalk-kit']))) { const dd = Math.max(Math.abs(dx), Math.abs(dy)); if (dd < m) m = dd; } } dist[y * WPX + x] = m; }
-  WATER = [];
-  for (let f = 0; f < 4; f++) {
-    const c = mk(WPX, HPX), x2 = c.getContext('2d'), wi = x2.createImageData(WPX, HPX), Wd = wi.data;
-    for (let y = 0; y < HPX; y++) for (let x = 0; x < WPX; x++) {
-      const i = y * WPX + x; if (CLS[i] !== 0 && CLS[i] !== 6) continue;
-      const t = td[i]; let col = t <= 1 ? C.w[3] : t <= 3 ? C.w[2] : t <= 5 ? C.w[1] : C.w[0];
-      const n = fbm(x / 22 + f * .05, y / 10, 61); if (n > .62 && t > 1) col = C.w[3];
-      const m = dist[i];
-      if (m === 1 && ((f < 2) || h2(x, y, 90) < .5)) col = C.foam; else if (m === 2 && (f === 1 || f === 2) && h2(x, y, 91 + f) < .7) col = C.foam;
-      const cx = Math.floor(x / 20), cy = Math.floor(y / 11), hh = h2(cx, cy, 99), gx = cx * 20 + Math.floor(hh * 14), gy = cy * 11 + Math.floor(h2(cx, cy, 98) * 8), sh = (f + Math.floor(hh * 4)) % 4;
-      if (m > 3 && y === gy && x >= gx + (sh === 1 ? 1 : 0) && x < gx + (sh === 0 ? 3 : sh === 1 ? 4 : sh === 2 ? 2 : 0)) col = sh === 1 ? C.foam : C.glint;
-      const [r, gg, b] = hexC(col); Wd[i * 4] = r; Wd[i * 4 + 1] = gg; Wd[i * 4 + 2] = b; Wd[i * 4 + 3] = 255;
-    }
-    x2.putImageData(wi, 0, 0); WATER.push(c);
-  }
+  const kit = !!IMG['coast/boardwalk-kit'], dist = shoreDist((c, x) => c !== 0 && !(c === 6 && (kit || (x >= 84 * T && PIER_H))), td);
+  WATER = []; paintSea(dist, c => c === 0 || c === 6, i => { const t = td[i]; return t <= 1 ? 3 : t <= 3 ? 2 : t <= 5 ? 1 : 0; }, false);
   foamBoardwalkVillage();
 }
 function buildVillage() {
@@ -3861,9 +3874,12 @@ const JOBS = [
   { id: 'bridge', k: 'project:bridge', n: 1, text: 'Build the bridge to Bramble Wood', r: 0 },
 ];
 const JOBPIC = { pick: 'crop/carrot', stock: 'prop/crate', dig: 'icon/tool-hoe', plant: 'crop/carrot', water: 'icon/tool-watering-can', chop: 'icon/tool-axe', fence: 'prop/fence-gate', ferry: 'coast/ferry', tin: 'icon/item-coin', hug: 'icon/status-hug', gift: 'icon/item-gift', cabbage: 'crop/cabbage', crops: 'prop/basket-stack', cottage: 'building/cottage-repaired', coop: 'building/coop', hen: 'critter/hen', pet: 'icon/status-heart', eggs: 'prop/egg-basket', boat: 'coast/rowboat-mended', barn: 'building/barn', bridge: 'tree/oak' };
+const CHAPS = []; // { id, name, r: bonus coins, pic, jobs: [ids] }, filled in once every job is on the list (see "chapters")
 let JOBD = { c: {}, done: {} }, jobAdd = {}, jobSeen = false; var jobTimer = 0;
-const jobCount = j => Math.min(j.n, JOBD.c[j.k] || 0);
-const jobNext = () => JOBS.find(j => !JOBD.done[j.id]);
+const jobGot = j => { try { return j.f ? j.f() : JOBD.c[j.k] || 0; } catch (e) { return 0; } }; // j.f: read from the island itself (a thing built, pictures found), not counted
+const jobCount = j => Math.min(j.n, jobGot(j));
+// the job on screen: the one you tapped in the list (each phone its own), otherwise the first still to do
+const jobNext = () => { const p = isleGet('isl-job'); return p && JOBS.find(j => j.id === p && !JOBD.done[p]) || JOBS.find(j => !JOBD.done[j.id]); };
 function jobEv(k, sub) {
   tutEv(k); if (!CODE) return; const ks = [k]; if (sub) ks.push(k + ':' + sub);
   if (!ks.some(x => JOBS.some(j => j.k === x && !JOBD.done[j.id]))) return;
@@ -3875,17 +3891,44 @@ function jobFlush() {
   W(path, async () => {
     const ref = db.doc(path), s = await ref.get(), d = s.exists ? s.data() : { c: {}, done: {}, start: now() };
     d.c = d.c || {}; d.done = d.done || {}; for (const k in add) d.c[k] = (d.c[k] || 0) + add[k];
-    const won = JOBS.filter(j => !d.done[j.id] && (d.c[j.k] || 0) >= j.n); for (const j of won) d.done[j.id] = { t: now(), by: ME.uid };
-    await ref.set(d); JOBD = d; renderJob();
-    const pay = won.reduce((a, j) => a + j.r, 0); if (pay) shopWrite(x => { x.purse += pay; });
-    if (won.length) setTimeout(() => { for (const j of won) cheer({ pic: j.id === 'mabel' ? vPortrait(VBY.mabel) : JOBPIC[j.id] || 'icon/item-coin', title: 'Job done!', sub: j.text.replace(/ \(.*\)/, '') + (j.r ? `. +${j.r} coins` : '') }); if (JOBS.every(j => d.done[j.id])) cheer({ pic: 'building/cottage-repaired', title: 'Every job done!', sub: 'The island is well and truly yours' }); }, 300);
+    const won = JOBS.filter(j => !d.done[j.id] && !j.f && (d.c[j.k] || 0) >= j.n); for (const j of won) d.done[j.id] = { t: now(), by: ME.uid };
+    const chs = chapWon(d); await ref.set(d); JOBD = d; renderJob();
+    jobPay(won, chs);
+    if (won.length || chs.length) setTimeout(() => jobCheer(won, chs, d), 300);
   });
 }
+// into the purse, with a note of what was paid for (shop.jp), so two phones finishing the same job can't both be paid
+function jobPay(won, chs) { const l = [...won.map(j => [j.id, j.r]), ...chs.map(c => ['ch-' + c.id, c.r])].filter(([, r]) => r); if (l.length) shopWrite(x => { for (const [id, r] of l) if (!x.jp[id]) { x.jp[id] = r; x.purse += r; } }); }
+function jobCheer(won, chs, d) {
+  for (const j of won) cheer({ pic: j.id === 'mabel' ? vPortrait(VBY.mabel) : JOBPIC[j.id] || 'icon/item-coin', title: 'Job done!', sub: j.text.replace(/ \(.*\)/, '') + (j.r ? `. +${j.r} coins` : '') });
+  for (const c of chs) cheer({ pic: c.pic, title: 'Chapter finished!', sub: `${c.name}. +${c.r} coins` });
+  if (JOBS.every(j => d.done[j.id])) cheer({ pic: 'building/cottage-repaired', title: 'Every job done!', sub: 'The island is well and truly yours' });
+}
+function chapWon(d) { const won = CHAPS.filter(c => !d.done['ch-' + c.id] && c.jobs.every(id => d.done[id])); for (const c of won) d.done['ch-' + c.id] = { t: now(), by: ME.uid }; return won; }
+// Jobs read from the island itself: looked at every few seconds, so anything the two of you did before they were on the list counts.
+// When you're both here only one phone writes it down (the first by id), so it is never paid twice; the other steps in if that one doesn't.
+let jobSeenAt = {};
+function jobsLook() {
+  if (!STARTED || !CODE || !db || !jobSeen || !JOBD.start) return; const ready = JOBS.filter(j => j.f && !JOBD.done[j.id] && jobGot(j) >= j.n), t = now();
+  for (const id in jobSeenAt) if (!ready.some(j => j.id === id)) delete jobSeenAt[id];
+  for (const j of ready) jobSeenAt[j.id] = jobSeenAt[j.id] || t;
+  const wait = partHere() && partnerUid() && partnerUid() < ME.uid ? 9000 : 2500; if (!ready.some(j => t - jobSeenAt[j.id] >= wait)) { if (openPanel === 'jobs' && jobsRedraw) jobsRedraw(); return renderJob(); }
+  jobSeenAt = {}; const path = wpath('state/jobs');
+  W(path, async () => {
+    const ref = db.doc(path), s = await ref.get(); if (!s.exists) return; const d = s.data(); d.done = d.done || {};
+    const won = ready.filter(j => !d.done[j.id]); if (!won.length) return; for (const j of won) d.done[j.id] = { t: now(), by: ME.uid }; const chs = chapWon(d);
+    await ref.set(d); JOBD = d; renderJob(); jobPay(won, chs);
+    // more than two at once are things you did long ago: one line for those instead of a queue of banners
+    if (won.length > 2) toast(`${won.length} island jobs were already done. +${won.reduce((a, j) => a + j.r, 0)} coins`); jobCheer(won.length > 2 ? [] : won, chs, d);
+  });
+}
+setInterval(() => { try { jobsLook(); } catch (e) { console.warn('jobs', e); } }, 3000);
 function jobsWatch() {
   db.doc(wpath('state/jobs')).onSnapshot(s => {
-    const old = JOBD; JOBD = s.exists ? { c: { ...(s.data().c || {}) }, done: { ...(s.data().done || {}) } } : { c: {}, done: {} };
+    const old = JOBD; JOBD = s.exists ? { c: { ...(s.data().c || {}) }, done: { ...(s.data().done || {}) }, start: s.data().start || 1 } : { c: {}, done: {} };
     for (const k in jobAdd) JOBD.c[k] = (JOBD.c[k] || 0) + jobAdd[k]; // not saved yet
     if (jobSeen) for (const j of JOBS) { const d = JOBD.done[j.id]; if (d && !old.done[j.id] && d.by !== ME.uid) toast(nameOf(d.by) + ' finished a job: ' + j.text); }
+    if (jobSeen) for (const c of CHAPS) { const k = 'ch-' + c.id, d = JOBD.done[k]; if (d && !old.done[k] && d.by !== ME.uid) cheer({ pic: c.pic, title: 'Chapter finished!', sub: `${c.name}. +${c.r} coins` }); }
     if (!jobSeen && !s.exists && !DEMO) jobsStart();
     jobSeen = true; renderJob(); jobsRedraw && jobsRedraw();
   }, e => console.warn('db', e));
@@ -3940,11 +3983,18 @@ function renderJob() {
   if (shown(el) !== txt) el.textContent = txt;
 }
 let jobsRedraw = null;
+let chapOpen = null; // which chapter is unfolded in the list
 function openJobs() {
-  const draw = () => { const nx = jobNext();
-    $('#mBody').innerHTML = `<p class="small">Little jobs to get the island going. Either of you can do them, and each one puts coins in the shared purse.</p>
-    <ul class="jobs">${JOBS.map(j => { const d = JOBD.done[j.id], c = jobCount(j); return `<li class="${d ? 'done' : j === nx ? 'now' : ''}"><span>${d ? '&#10003;' : j === nx ? '&#9656;' : '&middot;'}</span><div><b>${esc(j.text)}</b>${!d && j.n > 1 ? ` <span class="small">${c}/${j.n}</span>` : ''}${d ? ` <span class="small">${esc(d.by === ME.uid ? 'you' : nameOf(d.by))}</span>` : ''}</div>${j.r ? `<i>${j.r}</i>` : ''}</li>`; }).join('')}</ul>`; };
-  modal('Island jobs', '', 'jobs', () => { jobsRedraw = null; }); jobsRedraw = draw; draw();
+  const draw = () => { const nx = jobNext(), cur = CHAPS.find(c => c.jobs.some(id => !JOBD.done[id])), on = chapOpen || (nx && CHAPS.find(c => c.jobs.includes(nx.id)) || cur || CHAPS[0]).id;
+    const li = j => { const d = JOBD.done[j.id], c = jobCount(j); return `<li class="${d ? 'done' : j === nx ? 'now' : ''}"${d || j === nx ? '' : ` role="button" tabindex="0" data-job="${j.id}"`}><span>${d ? '&#10003;' : j === nx ? '&#9656;' : '&middot;'}</span><div><b>${esc(j.text)}</b>${!d && j.n > 1 ? ` <span class="small">${c}/${j.n}</span>` : ''}${d ? ` <span class="small">${esc(d.by === ME.uid ? 'you' : nameOf(d.by))}</span>` : ''}</div>${j.r ? `<i>${j.r}</i>` : ''}</li>`; };
+    $('#mBody').innerHTML = `<p class="small">Goals for the two of you, a chapter at a time. Do them in any order: tap one to keep it on screen. Each puts coins in the shared purse, and finishing a chapter adds a bonus.</p>` + CHAPS.map((c, i) => {
+      const n = c.jobs.filter(id => JOBD.done[id]).length, all = n === c.jobs.length, o = c.id === on, im = IMG[c.pic];
+      return `<div class="chap${all ? ' all' : ''}"><button class="chapH" data-chap="${c.id}" aria-expanded="${o}">${im ? `<img class="px" alt="" src="${src(c.pic)}">` : ''}<span><b>${i + 1}. <bdi>${esc(c.name)}</bdi></b><small>${all ? 'Finished' : `${n} of ${c.jobs.length} done`}</small></span><i>${all ? '&#10003;' : '+' + c.r}</i></button>${o ? `<ul class="jobs">${[...c.jobs].sort((a, b) => !!JOBD.done[a] - !!JOBD.done[b]).map(id => li(JOBS.find(j => j.id === id))).join('')}</ul>` : ''}</div>`; }).join(''); };
+  chapOpen = null; modal('Island jobs', '', 'jobs', () => { jobsRedraw = null; }); jobsRedraw = draw; draw();
+  $('#mBody').onclick = e => { const h = e.target.closest('[data-chap]'), l = e.target.closest('[data-job]');
+    if (h) { chapOpen = h.getAttribute('aria-expanded') === 'true' ? '-' : h.dataset.chap; sfx('pop'); draw(); const b = $(`[data-chap="${h.dataset.chap}"]`); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); } }
+    else if (l) { isleSet('isl-job', l.dataset.job); sfx('pop'); renderJob(); draw(); } };
+  $('#mBody').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.job) { e.preventDefault(); e.target.click(); } };
 }
 $('#job').onclick = openJobs;
 
@@ -5493,6 +5543,7 @@ function openMenu() {
   $('#mBody').onclick = e => { // assigned, not added: the menu redraws itself, and added listeners would pile up
     const c = e.target.closest('[data-ctl]'); if (c) { settings.controls = c.dataset.ctl; saveSettings(); applyControls(); openMenu(); }
     const zm = e.target.closest('[data-zm]'); if (zm) { if (zm.dataset.zm === 'full') { closeModal(); goFull(); } else zoomBy(+zm.dataset.zm); return; }
+    const dn = e.target.closest('[data-day]'); if (dn) { dayNudgeSet(dn.dataset.day); return; }
     const nu = e.target.closest('[data-nudge]'); if (nu) { nudgeSet(nu.dataset.nudge === 'true'); return; }
     const sn = e.target.closest('[data-snd]'); if (sn) { settings.sound = sn.dataset.snd === 'true'; saveSettings(); if (settings.sound) { audioOn(); sfx('pickup'); } openMenu(); return; }
     const tm = e.target.closest('[data-time]'); if (tm) { setClock(tm.dataset.time); openMenu(); }
@@ -5519,8 +5570,33 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 window.islVolume = () => { if (openPanel === 'volume') return closeModal(); modal('Volume', volRows(), 'volume'); const h = $('#mBody h3'); if (h) h.remove(); };
 const saveLine = () => db && db.local ? 'The island saves by itself, on this device only.' : `The island saves by itself, online, and is shared with your partner.${ROOM ? '' : ' You are not connected live right now, so you may not see each other walking about.'}`;
 // notifications (site only): the nudges home.js sends when a present, letter or list item arrives
-const nudgeChips = () => { const N = window.islNudge; if (!onSite() || !N || !N.can()) return ''; const on = N.on(); return `<h3>Notifications</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${on === v ? ' sel' : ''}" data-nudge="${v}">${l}</button>`).join('')}</div><p class="small">A nudge on this device when your partner leaves you a present, writes, adds to your list or arrives on the island.</p>`; };
+const nudgeChips = () => { const N = window.islNudge; if (!onSite() || !N || !N.can()) return ''; const on = N.on(); return `<h3>Notifications</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${on === v ? ' sel' : ''}" data-nudge="${v}">${l}</button>`).join('')}</div><p class="small">A nudge on this device when your partner leaves you a present, writes, adds to your list or arrives on the island.</p>${dayNudgeHtml()}`; };
 async function nudgeSet(on) { let r; try { r = await window.islNudge.set(on); } catch (e) { r = 'error'; } if (on && r !== 'granted') toast(r === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings first' : 'Could not turn notifications on. Try again in a moment'); if (openPanel === 'menu') openMenu(); }
+// ---- the daily nudge (Dec 27, Oliver picked "a gentle daily nudge"): off until you choose a time, at most one a day, and only when
+// something got ready since you last played. The server sends it (edge function daily, every hour); the game only tells it what is
+// coming up on the island (state/soon) and when this player wants it (data/users/<uid>/nudge, each player their own).
+let DAYN = 'off';
+const dayDoc = () => db.doc('data/users/' + ME.uid + '/nudge');
+const dayNudgeHtml = () => `<p><b>Daily nudge</b></p><div class="chips">${[['off', 'Off'], ['morning', 'Morning'], ['evening', 'Evening']].map(([v, l]) => `<button class="chip${DAYN === v ? ' sel' : ''}" data-day="${v}">${l}</button>`).join('')}</div><p class="small">One a day at most, around 9 in the morning or 6 in the evening, and only when crops or animals are waiting for you. Just for you: your partner picks their own.</p>`;
+async function dayNudgeSet(v) {
+  if (v !== 'off' && !window.islNudge.on()) { await nudgeSet(true); if (!window.islNudge.on()) return; } // it needs notifications on this phone
+  DAYN = v; let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { }
+  W('nudge', () => dayDoc().set({ when: v, tz })); soonSave(); if (openPanel === 'menu') openMenu();
+}
+let soonWas = '', soonDoc = [];
+function soonList(t = now()) { // the next thing of each kind to be ready, and what already is (with when we first saw it)
+  const ev = [], H = 3600000, old = k => { const e = soonDoc.find(e => e.k === k && e.t <= t); return e ? e.t : t; };
+  const add = (k, p, at) => { const e = ev.find(e => e.k === k && (e.t <= t) === (at <= t)); if (!e) ev.push({ k, p, t: at }); else e.t = Math.min(e.t, at); };
+  for (const key in PLOTS) { const q = PLOTS[key], i = plotInfo(q, t); if (!i || i.dead) continue; const p = q.crop === 'hay' ? 'hay' : q.crop === 'sweetcorn' ? 'corn cobs' : PLURAL[q.crop] || CROPS[q.crop].name + 's';
+    if (i.ready) { add(q.crop, p, old(q.crop)); continue; } for (let h = 1; h <= 72; h++) { const j = plotInfo(q, t + h * H); if (!j || j.dead) break; if (j.ready) { add(q.crop, p, Math.ceil((t + h * H) / H) * H); break; } } }
+  const an = Object.values(FARMD.a || {}), made = x => an.reduce((n, a) => n + aReady(a, x), 0), m0 = made(t); if (m0) add('animals', '', old('animals'));
+  for (let h = 1; an.length && h <= 48; h++) if (made(t + h * H) > m0) { add('animals', '', Math.ceil((t + h * H) / H) * H); break; }
+  return ev.sort((a, b) => a.t - b.t || (a.k < b.k ? -1 : 1)).slice(0, 16);
+}
+function soonSave() { if (!STARTED || !CODE || !db || DEMO || !onSite()) return; const ev = soonList(), s = JSON.stringify(ev); if (s === soonWas) return; soonWas = s; soonDoc = ev; const p = wpath('state/soon'); W(p, () => db.doc(p).set({ ev })); }
+{ const _sw = subscribeWorld; subscribeWorld = function () { _sw(); if (!onSite()) return; dayDoc().get().then(s => { DAYN = s.exists && s.data().when || 'off'; }).catch(() => { });
+  db.doc(wpath('state/soon')).onSnapshot(s => { soonDoc = s.exists ? s.data().ev || [] : []; soonWas = JSON.stringify(soonDoc); }); setInterval(() => { try { soonSave(); } catch (e) { console.warn('soon', e); } }, 60000); }; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) try { soonSave(); } catch (e) { console.warn('soon', e); } });
 // ---- back to the menu and logging out (Dec 25). Both reload the page, which is the one clean way to stop the island, the live
 // connection and voice chat. Everything still waiting to be saved is written first, so nothing is lost.
 async function settleSaves(ms, online) { // true once it is safe to go. online = it must have reached the shared save, not just this device
@@ -7380,6 +7456,44 @@ function osSettle(s0, t) { // pure: everything sold up to time t
   s.t0 = t; s.last = s.last.slice(-24); return s;
 }
 function osWrite(fn, after) { OSD = osSettle(OSD, now()); const out = fn(OSD), path = wpath('state/oshop'); W(path, async () => { const ref = db.doc(path), s = await ref.get(), d = osSettle(s.exists ? s.data() : null, now()), o2 = fn(d); await ref.set(JSON.parse(JSON.stringify(d))); if (after) after(o2); }); osPaint(); return out; }
+// ---- the stall or our shop changed on both phones at once, or while one was offline (Dec 27): take the partner's version and add what
+// this phone did. Goods sell by themselves with time, so "what this phone did" is measured against the old version moved on to the same moment.
+const mgKinds = (slots, crate = []) => { const n = {}; for (const x of [...slots, ...crate]) if (x) n[x.k] = (n[x.k] || 0) + x.n; return n; };
+const mgAdd = (t, b, m) => { const o = { ...t }; for (const k of new Set([...Object.keys(b), ...Object.keys(m)])) { const v = (o[k] || 0) + (m[k] || 0) - (b[k] || 0); if (v > 0) o[k] = v; else delete o[k]; } return o; };
+const mgLast = (b, m, t, max) => { const key = x => [x.k, x.c, x.t, x.who].join(), had = new Set([...b, ...t].map(key)); return [...t, ...m.filter(x => !had.has(key(x)))].sort((x, y) => (x.t || 0) - (y.t || 0)).slice(-max); };
+const mgDay = (b, m, t) => !m ? t : !t || m.d > t.d ? m : m.d < t.d ? t : { d: t.d, n: mgAdd(t.n, b && b.d === m.d ? b.n : {}, m.n) };
+const mgFit = (slots, k, n, max, p) => { while (n > 0) { let i = slots.findIndex(x => x && x.k === k && x.n < max); if (i < 0) i = slots.findIndex(x => !x); if (i < 0) break; const sl = slots[i] || (slots[i] = { k, n: 0, ...(p ? { p } : {}) }), q = Math.min(n, max - sl.n); sl.n += q; n -= q; } return n; };
+const mgTake = (slots, k, n) => { for (let i = slots.length - 1; i >= 0 && n > 0; i--) { const x = slots[i]; if (!x || x.k !== k) continue; const q = Math.min(n, x.n); x.n -= q; n -= q; if (!x.n) slots[i] = null; } return n; };
+function mergeShop(b0, m0, t0) {
+  if (!t0) return m0; const m = shopNorm(m0), at = m.t0 || now(), b = shopSettle(b0, at), t = +t0.t0 >= at ? shopNorm(t0) : shopSettle(t0, at), D = k => m[k] - b[k];
+  t.purse += D('purse'); t.till += D('till'); if (t.till < 0) { t.purse += t.till; t.till = 0; } // you both emptied the same tin
+  // goods: crates on the way first (each has its own sailing), then what's on the stall
+  const ck = c => c.k + '|' + c.due, C = l => { const o = {}; for (const c of l) o[ck(c)] = (o[ck(c)] || 0) + c.n; return o; }, bc = C(b.crate), mc = C(m.crate), bs = mgKinds(b.slots), ms = mgKinds(m.slots);
+  for (const q of new Set([...Object.keys(bc), ...Object.keys(mc)])) { const [k, due] = q.split('|'); let n = (mc[q] || 0) - (bc[q] || 0); if (!n) continue; const c = t.crate.find(c => ck(c) === q);
+    if (n > 0) { if (c) c.n += n; else t.crate.push({ k, n, due: +due }); } else if (c) { const g = Math.min(-n, c.n); c.n -= g; n += g; } if (n < 0) mgTake(t.slots, k, -n); }
+  t.crate = t.crate.filter(c => c.n > 0);
+  for (const k of new Set([...Object.keys(bs), ...Object.keys(ms)])) { const n = (ms[k] || 0) - (bs[k] || 0); if (n > 0) { const left = mgFit(t.slots, k, n, SLOT_MAX); if (left) t.crate.push({ k, n: left, due: at }); } else if (n < 0) mgTake(t.slots, k, -n); }
+  t.sold = mgAdd(t.sold, b.sold, m.sold); t.day = mgDay(b.day, m.day, t.day); t.last = mgLast(b.last, m.last, t.last, 60); t.first = Object.keys(t.sold).length ? 0 : t.first || m.first;
+  // island projects: gifts towards a building add up, and one you both paid for is only paid for once
+  const cost = id => (PROJECTS.find(p => p.id === id) || FARMB[id] || RP[id] || { cost: 0 }).cost, theirs = { ...t.done };
+  for (const id in m.done) { const d = m.done[id]; if (!t.done[id]) t.done[id] = d; else if (!b.done[id]) { const c = cost(id); t.purse += c - (b.plots[id] && b.plots[id].coins || 0); m.paid[ME.uid] = (m.paid[ME.uid] || 0) - c; } else if (d.x !== b.done[id].x || d.y !== b.done[id].y) t.done[id] = { ...t.done[id], x: d.x, y: d.y }; }
+  for (const id of new Set([...Object.keys(b.plots), ...Object.keys(m.plots)])) { const p = b.plots[id], q = m.plots[id], r = t.plots[id];
+    if (!q) { if (r) { t.purse += (r.coins || 0) - (p.coins || 0); delete t.plots[id]; } continue; } // finished or taken down here: what the partner added since goes back to the purse
+    if (theirs[id]) { t.purse += Math.max(0, (q.coins || 0) - (p ? p.coins || 0 : 0)); continue; }
+    if (!r) { if (!p) t.plots[id] = q; else t.purse += Math.max(0, (q.coins || 0) - (p.coins || 0)); continue; } // the partner took it down
+    for (const k of ['coins', 'wood', 'stone', 'fibre']) { const v = (q[k] || 0) - (p ? p[k] || 0 : 0); if (v) r[k] = Math.max(0, (r[k] || 0) + v); } if (p && (q.x !== p.x || q.y !== p.y)) { r.x = q.x; r.y = q.y; } }
+  for (const id in t.done) delete t.plots[id];
+  for (const id in m.jp) { if (t.jp[id] && !b.jp[id]) t.purse -= m.jp[id]; t.jp[id] = t.jp[id] || m.jp[id]; } // a job you both finished in the same moment pays once
+  t.paid = mgAdd(t.paid, b.paid, m.paid); t.purse = Math.max(0, t.purse); return JSON.parse(JSON.stringify(t));
+}
+function mergeOurShop(b0, m0, t0) {
+  if (!t0) return m0; const m = osNorm(m0), at = m.t0 || now(), b = osSettle(b0, at), t = +t0.t0 >= at ? osNorm(t0) : osSettle(t0, at), tier = {};
+  t.till = Math.max(0, t.till + m.till - b.till); if (m.name !== b.name) t.name = m.name; for (const x of m.slots) if (x) tier[x.k] = x.p;
+  const bs = mgKinds(b.slots), ms = mgKinds(m.slots); for (const k of new Set([...Object.keys(bs), ...Object.keys(ms)])) { const n = (ms[k] || 0) - (bs[k] || 0); if (n > 0) { const left = mgFit(t.slots, k, n, OS_MAX, tier[k]); if (left) setTimeout(() => give(k, left, true), 0); } else if (n < 0) mgTake(t.slots, k, -n); }
+  m.slots.forEach((x, i) => { const o = b.slots[i]; if (x && o && x.k === o.k && x.p !== o.p) for (const y of t.slots) if (y && y.k === x.k) y.p = x.p; });
+  t.day = mgDay(b.day, m.day, t.day); t.last = mgLast(b.last, m.last, t.last, 24); return JSON.parse(JSON.stringify(t));
+}
+window.ISL_MERGE = { 'state/shop': mergeShop, 'state/oshop': mergeOurShop };
 function osWatch() { db.doc(wpath('state/oshop')).onSnapshot(s => { OSD = osNorm(s.exists ? s.data() : null); osPaint(); if (openPanel === 'oshop' && osRedraw) osRedraw(); }, e => console.warn('db', e)); }
 function osPaint() { // the name goes on the painted board over the door
   const k = 'building/shop-open', im = IMG[k]; if (!im || !STARTED || osSign === OSD.name) return; if (!im.clean) { im.clean = mk(im.width, im.height); im.clean.getContext('2d').drawImage(im, 0, 0); } osSign = OSD.name; const g = im.getContext('2d'); g.clearRect(0, 0, im.width, im.height); g.drawImage(im.clean, 0, 0);
@@ -7787,10 +7901,10 @@ async function boot() {
   HAND = handIcon(); TOOLS[0].icon = null;
   $('#waveBtn img').src = src('icon/status-wave'); $('#hugBtn img').src = src('icon/status-hug'); $('#pushBtn img').src = src('icon/status-wave'); $('#holdBtn img').src = src(LIB['sticker/hands'] ? 'sticker/hands' : 'icon/status-heart');
   splashP(.18, 'Laying out the island...');
-  buildClasses(); buildGround(); buildObjects(); decorIsland(); buildMeadow(); decorWest(); decorEast(); buildIslandFerry(); // the stall now stands in Larkhaven (buildVillage)
+  buildClasses(); buildObjects(); decorIsland(); buildMeadow(); decorWest(); decorEast(); buildIslandFerry(); // the stall now stands in Larkhaven (buildVillage)
   splashP(.25, 'Planting the carrots...');
   await loadImages(); artFix(); repairArt(); woodUnify(); cutDoors();
-  if (IMG['ground/grass']) { buildGround(); saveArea('island'); } // re-paint the island ground now the texture tiles have loaded
+  buildGround(); saveArea('island'); // once the ground's own pictures have loaded
   if (!IMG['prop/market-stall']) IMG['prop/market-stall'] = prepSprite('prop/market-stall', stallImg()); // placeholder until the shop sheet exists
   splashP(.82, 'Waking up the village...');
   buildVillage(); useArea('island'); petStray(); css9(); clearDoorSteps();
@@ -8875,6 +8989,34 @@ setTimeout(() => setInterval(() => nTry('hello', eveHello), 2000), 5000);
 { const _ev = evText; evText = function (e) { const n = e.n || 1; return e.k === 'moth' ? `caught ${n > 1 ? n + ' moths' : MOTHS[e.crop] ? MOTHS[e.crop].a + ' ' + MOTHS[e.crop].n.toLowerCase().replace(' y', ' Y') : 'a moth'} and let ${n > 1 ? 'them' : 'it'} go` : e.k === 'star' ? 'found a fallen star' : e.k === 'mallow' ? `toasted ${n > 1 ? n + ' marshmallows' : 'a marshmallow'}` : e.k === 'grill' ? 'cooked a fish on the fire' : _ev(e); }; }
 JOBS.push({ id: 'net', k: 'moth', n: 1, text: 'Catch a moth in the evening (make a net first)', r: 25 }, { id: 'mallow', k: 'mallow', n: 1, text: 'Toast a marshmallow at a campfire in the evening', r: 20 }, { id: 'moonfl', k: 'harvest:moonflower', n: 1, text: 'Grow a moonflower and pick it in the evening', r: 40 });
 Object.assign(JOBPIC, { net: 'night/net', mallow: 'night/mallow-done', moonfl: 'crop/moonflower' });
+// ---- chapters (Dec 27, Oliver picked "goals for the second half"): the list used to stop at the evening jobs, with nothing about the
+// landslide, the woodland cottage, our shop, the mine or the telescope. f reads how far along the island is, so older progress counts.
+const built = id => () => SHOP && SHOP.done && SHOP.done[id] ? 1 : 0;
+JOBS.push(
+  { id: 'oak', n: 1, f: () => WRD.oak ? 1 : 0, text: 'Lift the fallen oak on Meadow Road together', r: 40 },
+  { id: 'slide', n: 1, f: () => WRD.slide.t ? 1 : 0, text: 'Clear the landslide with wood and stone (end of Meadow Road)', r: 80 },
+  { id: 'cove', n: 1, f: () => SEEN.d.a && SEEN.d.a.cove && Object.keys(SEEN.d.a.cove).length ? 1 : 0, text: 'Row out to Lighthouse Cove', r: 30 },
+  { id: 'star1', n: 1, f: () => Object.keys(STARD).length, text: 'Find a star picture with the telescope up the lighthouse', r: 40 },
+  { id: 'woodcot', n: 1, f: built('woodcot'), text: 'Mend the woodland cottage in Bramble Wood', r: 0 },
+  { id: 'ourshop', n: 1, f: built('ourshop'), text: 'Open your own shop in Larkhaven', r: 0 },
+  { id: 'sell10', n: 10, f: () => (OSD.last || []).length, text: 'Sell 10 things in your own shop', r: 60 },
+  { id: 'mine', n: 1, f: built('mine'), text: 'Prop up the old mine in Fell Hills', r: 60 },
+  { id: 'fallstar', n: 1, f: () => NIGHTD.d.n || 0, text: 'Find a fallen star after dark', r: 40 },
+  { id: 'moths5', n: 5, f: () => Object.values(MOTHD.d.n || {}).filter(n => n > 0).length, text: 'Catch 5 kinds of moth', r: 60 },
+  { id: 'h250', k: 'harvest', n: 250, text: 'Harvest 250 times between you', r: 150 },
+  { id: 'fish10', n: 10, f: () => FISH_KEYS.filter(k => FISHD.n[k] > 0).length, text: 'Catch 10 kinds of fish', r: 100 },
+  { id: 'tools3', n: 3, f: () => Object.values(TOOLD.up).filter(u => u && u.lv > 0).length, text: 'Upgrade 3 of your tools', r: 100 },
+  { id: 'friend5', n: 5, f: () => Math.max(0, ...VILLAGERS.map(v => heartsBest(v.id))), text: 'Reach 5 hearts with a villager', r: 100 },
+  { id: 'stars7', n: STARS10.length, f: () => Object.keys(STARD).length, text: 'Find all the star pictures', r: 150 });
+Object.assign(JOBPIC, { oak: 'tree/fallen-oak', slide: 'nature/gem-rock', cove: 'coast/rowboat-mended', star1: 'stars/boats', woodcot: 'building/cottage-repaired', ourshop: 'building/shop-open', sell10: 'icon/item-coin', mine: 'building/mine-entrance', fallstar: 'find/star', moths5: 'night/net', h250: 'prop/basket-stack', fish10: fishArt('bass'), tools3: 'icon/tool-pickaxe', friend5: 'icon/status-heart', stars7: 'stars/anchor' });
+CHAPS.push(
+  { id: 'settle', name: 'Settling in', r: 100, pic: 'crop/carrot', jobs: ['pick', 'stock', 'dig', 'plant', 'water', 'chop', 'fence', 'ferry', 'mabel', 'tin', 'hug', 'date', 'gift', 'fish', 'craft'] },
+  { id: 'right', name: 'Putting things right', r: 200, pic: 'building/coop', jobs: ['cabbage', 'crops', 'cottage', 'pot', 'coop', 'hen', 'pet', 'eggs', 'boat', 'barn'] },
+  { id: 'evening', name: 'Long evenings', r: 150, pic: 'night/mallow-done', jobs: ['net', 'mallow', 'moonfl', 'fallstar'] },
+  { id: 'bay', name: 'Across the bay', r: 250, pic: 'coast/rowboat-mended', jobs: ['cove', 'star1', 'bridge', 'oak', 'slide', 'ore', 'tool'] },
+  { id: 'own', name: 'Something of our own', r: 400, pic: 'building/shop-open', jobs: ['ourshop', 'sell10', 'woodcot', 'mine'] },
+  { id: 'long', name: 'The long view', r: 500, pic: 'stars/anchor', jobs: ['moths5', 'h250', 'fish10', 'tools3', 'friend5', 'stars7'] });
+{ const order = CHAPS.flatMap(c => c.jobs); JOBS.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); const lost = JOBS.filter(j => !order.includes(j.id)); if (lost.length) { console.warn('jobs without a chapter', lost.map(j => j.id)); CHAPS[CHAPS.length - 1].jobs.push(...lost.map(j => j.id)); } }
 { const _td = touchDL; touchDL = function (dl, T0) { _td(dl, T0); for (const f of [lanternDL, lampsDL, starDL, fireDL]) nTry(f.name, () => f(dl, T0)); }; }
 { const _ta = touchAir; touchAir = function (T0) { _ta(T0); nTry('moths', () => { ctx.setTransform(LOWRES ? 1 : Z, 0, 0, LOWRES ? 1 : Z, 0, 0); ctx.translate(-camX, -camY); mothAir(T0); }); }; }
 { const _md = momentsDraw; momentsDraw = function (T0) { nTry('sky', () => starSky(T0)); return _md(T0); }; }
