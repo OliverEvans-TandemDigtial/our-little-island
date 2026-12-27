@@ -20,7 +20,7 @@ const SNAP = `JSON.stringify([AREA,openPanel,toastBox.textContent,$('#hint').tex
         const go = `(()=>{${CLEAN};if(${room ? 'true' : `AREA!=='${place}'`}){pjArea('${place}');useArea('${place}');${room ? `${room === 'shed' ? SHED : ''}enterRoom({o:OBJ_BY['${room}']||{id:'${room}'}})` : ''}}})()`;
         await g.dev(go); await g.waitForTimeout(300); const ids = await g.dev(THINGS);
         if (!room) for (const r of await g.dev(`OBJ.filter(o=>o.kind==='house'&&ROOM_OF[o.id]||o.id==='cottage').map(o=>o.id)`)) jobs.push([place, r]);
-        if (place === 'island' && !room) jobs.push([place, 'shed']); // bought later on, so it has no door on a new island
+        if (place === 'island' && !room) jobs.push([place, 'shed'], [place, 'greenhouse']); // bought later on, so they have no door on a new island
         for (const id of ids) {
           await g.dev(go); const q = JSON.stringify(id);
           // stand on the nearest free tile, look at it, and find a spot on the screen where a tap lands on this very thing
