@@ -7380,6 +7380,43 @@ function osSettle(s0, t) { // pure: everything sold up to time t
   s.t0 = t; s.last = s.last.slice(-24); return s;
 }
 function osWrite(fn, after) { OSD = osSettle(OSD, now()); const out = fn(OSD), path = wpath('state/oshop'); W(path, async () => { const ref = db.doc(path), s = await ref.get(), d = osSettle(s.exists ? s.data() : null, now()), o2 = fn(d); await ref.set(JSON.parse(JSON.stringify(d))); if (after) after(o2); }); osPaint(); return out; }
+// ---- the stall or our shop changed on both phones at once, or while one was offline (Dec 27): take the partner's version and add what
+// this phone did. Goods sell by themselves with time, so "what this phone did" is measured against the old version moved on to the same moment.
+const mgKinds = (slots, crate = []) => { const n = {}; for (const x of [...slots, ...crate]) if (x) n[x.k] = (n[x.k] || 0) + x.n; return n; };
+const mgAdd = (t, b, m) => { const o = { ...t }; for (const k of new Set([...Object.keys(b), ...Object.keys(m)])) { const v = (o[k] || 0) + (m[k] || 0) - (b[k] || 0); if (v > 0) o[k] = v; else delete o[k]; } return o; };
+const mgLast = (b, m, t, max) => { const key = x => [x.k, x.c, x.t, x.who].join(), had = new Set([...b, ...t].map(key)); return [...t, ...m.filter(x => !had.has(key(x)))].sort((x, y) => (x.t || 0) - (y.t || 0)).slice(-max); };
+const mgDay = (b, m, t) => !m ? t : !t || m.d > t.d ? m : m.d < t.d ? t : { d: t.d, n: mgAdd(t.n, b && b.d === m.d ? b.n : {}, m.n) };
+const mgFit = (slots, k, n, max, p) => { while (n > 0) { let i = slots.findIndex(x => x && x.k === k && x.n < max); if (i < 0) i = slots.findIndex(x => !x); if (i < 0) break; const sl = slots[i] || (slots[i] = { k, n: 0, ...(p ? { p } : {}) }), q = Math.min(n, max - sl.n); sl.n += q; n -= q; } return n; };
+const mgTake = (slots, k, n) => { for (let i = slots.length - 1; i >= 0 && n > 0; i--) { const x = slots[i]; if (!x || x.k !== k) continue; const q = Math.min(n, x.n); x.n -= q; n -= q; if (!x.n) slots[i] = null; } return n; };
+function mergeShop(b0, m0, t0) {
+  if (!t0) return m0; const m = shopNorm(m0), at = m.t0 || now(), b = shopSettle(b0, at), t = +t0.t0 >= at ? shopNorm(t0) : shopSettle(t0, at), D = k => m[k] - b[k];
+  t.purse += D('purse'); t.till += D('till'); if (t.till < 0) { t.purse += t.till; t.till = 0; } // you both emptied the same tin
+  // goods: crates on the way first (each has its own sailing), then what's on the stall
+  const ck = c => c.k + '|' + c.due, C = l => { const o = {}; for (const c of l) o[ck(c)] = (o[ck(c)] || 0) + c.n; return o; }, bc = C(b.crate), mc = C(m.crate), bs = mgKinds(b.slots), ms = mgKinds(m.slots);
+  for (const q of new Set([...Object.keys(bc), ...Object.keys(mc)])) { const [k, due] = q.split('|'); let n = (mc[q] || 0) - (bc[q] || 0); if (!n) continue; const c = t.crate.find(c => ck(c) === q);
+    if (n > 0) { if (c) c.n += n; else t.crate.push({ k, n, due: +due }); } else if (c) { const g = Math.min(-n, c.n); c.n -= g; n += g; } if (n < 0) mgTake(t.slots, k, -n); }
+  t.crate = t.crate.filter(c => c.n > 0);
+  for (const k of new Set([...Object.keys(bs), ...Object.keys(ms)])) { const n = (ms[k] || 0) - (bs[k] || 0); if (n > 0) { const left = mgFit(t.slots, k, n, SLOT_MAX); if (left) t.crate.push({ k, n: left, due: at }); } else if (n < 0) mgTake(t.slots, k, -n); }
+  t.sold = mgAdd(t.sold, b.sold, m.sold); t.day = mgDay(b.day, m.day, t.day); t.last = mgLast(b.last, m.last, t.last, 60); t.first = Object.keys(t.sold).length ? 0 : t.first || m.first;
+  // island projects: gifts towards a building add up, and one you both paid for is only paid for once
+  const cost = id => (PROJECTS.find(p => p.id === id) || FARMB[id] || RP[id] || { cost: 0 }).cost, theirs = { ...t.done };
+  for (const id in m.done) { const d = m.done[id]; if (!t.done[id]) t.done[id] = d; else if (!b.done[id]) { const c = cost(id); t.purse += c - (b.plots[id] && b.plots[id].coins || 0); m.paid[ME.uid] = (m.paid[ME.uid] || 0) - c; } else if (d.x !== b.done[id].x || d.y !== b.done[id].y) t.done[id] = { ...t.done[id], x: d.x, y: d.y }; }
+  for (const id of new Set([...Object.keys(b.plots), ...Object.keys(m.plots)])) { const p = b.plots[id], q = m.plots[id], r = t.plots[id];
+    if (!q) { if (r) { t.purse += (r.coins || 0) - (p.coins || 0); delete t.plots[id]; } continue; } // finished or taken down here: what the partner added since goes back to the purse
+    if (theirs[id]) { t.purse += Math.max(0, (q.coins || 0) - (p ? p.coins || 0 : 0)); continue; }
+    if (!r) { if (!p) t.plots[id] = q; else t.purse += Math.max(0, (q.coins || 0) - (p.coins || 0)); continue; } // the partner took it down
+    for (const k of ['coins', 'wood', 'stone', 'fibre']) { const v = (q[k] || 0) - (p ? p[k] || 0 : 0); if (v) r[k] = Math.max(0, (r[k] || 0) + v); } if (p && (q.x !== p.x || q.y !== p.y)) { r.x = q.x; r.y = q.y; } }
+  for (const id in t.done) delete t.plots[id];
+  t.paid = mgAdd(t.paid, b.paid, m.paid); t.purse = Math.max(0, t.purse); return JSON.parse(JSON.stringify(t));
+}
+function mergeOurShop(b0, m0, t0) {
+  if (!t0) return m0; const m = osNorm(m0), at = m.t0 || now(), b = osSettle(b0, at), t = +t0.t0 >= at ? osNorm(t0) : osSettle(t0, at), tier = {};
+  t.till = Math.max(0, t.till + m.till - b.till); if (m.name !== b.name) t.name = m.name; for (const x of m.slots) if (x) tier[x.k] = x.p;
+  const bs = mgKinds(b.slots), ms = mgKinds(m.slots); for (const k of new Set([...Object.keys(bs), ...Object.keys(ms)])) { const n = (ms[k] || 0) - (bs[k] || 0); if (n > 0) { const left = mgFit(t.slots, k, n, OS_MAX, tier[k]); if (left) setTimeout(() => give(k, left, true), 0); } else if (n < 0) mgTake(t.slots, k, -n); }
+  m.slots.forEach((x, i) => { const o = b.slots[i]; if (x && o && x.k === o.k && x.p !== o.p) for (const y of t.slots) if (y && y.k === x.k) y.p = x.p; });
+  t.day = mgDay(b.day, m.day, t.day); t.last = mgLast(b.last, m.last, t.last, 24); return JSON.parse(JSON.stringify(t));
+}
+window.ISL_MERGE = { 'state/shop': mergeShop, 'state/oshop': mergeOurShop };
 function osWatch() { db.doc(wpath('state/oshop')).onSnapshot(s => { OSD = osNorm(s.exists ? s.data() : null); osPaint(); if (openPanel === 'oshop' && osRedraw) osRedraw(); }, e => console.warn('db', e)); }
 function osPaint() { // the name goes on the painted board over the door
   const k = 'building/shop-open', im = IMG[k]; if (!im || !STARTED || osSign === OSD.name) return; if (!im.clean) { im.clean = mk(im.width, im.height); im.clean.getContext('2d').drawImage(im, 0, 0); } osSign = OSD.name; const g = im.getContext('2d'); g.clearRect(0, 0, im.width, im.height); g.drawImage(im.clean, 0, 0);

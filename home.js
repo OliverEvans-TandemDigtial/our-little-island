@@ -61,16 +61,82 @@
     if (error) { const e = new Error(error.message); e.code = /bad key/.test(error.message) ? 'not_granted' : 'unavailable'; throw e; }
     return data;
   }
-  let flushing = false, flushWait = 0;
+  // ---------------------------------------------------------------- two phones changing the same thing (Dec 27)
+  // Every change remembers what this phone saw before it (base). The server only takes it if that is still what's there; if the
+  // partner changed it meanwhile (you were offline, or you both tapped at once) we get theirs back and add our own change on top.
+  // merge3 is the general rule; game.js supplies its own for the stall and our shop (window.ISL_MERGE), where stock sells by itself.
+  const COUNTS = { 'state/chest': /^items\./, 'state/jobs': /^c\./, 'state/fish': /^(n\.|made$)/, 'state/farm': /^hay\./, 'state/home': /^store\./, 'state/bottle': /^n$/, 'state/night': /^n$/, 'state/moths': /^n\./, villagers: /^pts\./ }; // amounts: both changes count
+  const same = (a, b) => a === b || JSON.stringify(sorted(a)) === JSON.stringify(sorted(b)); // key order doesn't matter
+  const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  function merge3(b, m, t, at = '', cnt = null, bits = false) {
+    if (cnt && cnt.test(at) && [b, m, t].every(v => v == null || typeof v === 'number')) return Math.max(0, (t || 0) + (m || 0) - (b || 0));
+    if (same(m, b) || same(m, t)) return t; if (same(t, b)) return m;
+    if (m == null || t == null) return m == null ? t : m; // one of you removed it, the other changed it: keep the change
+    if (typeof m === 'number' && typeof t === 'number') return bits ? m | t : Math.max(m, t); // times, levels, records
+    if (Array.isArray(m) && Array.isArray(t)) return mergeList(Array.isArray(b) ? b : [], m, t, at, cnt);
+    if (isObj(m) && isObj(t)) {
+      if (at && m.t && t.t && m.t !== t.t) { // a dated thing stays whole
+        if (!(b && b.t)) return t; // both did the same one-off thing: whoever's reached the server first stands
+        if (m.t !== b.t && t.t !== b.t) return m.t > t.t ? m : t; }
+      const o = {}, B = isObj(b) ? b : {};
+      for (const k of new Set([...Object.keys(t), ...Object.keys(m)])) { const v = merge3(B[k], m[k], t[k], at ? at + '.' + k : k, cnt, bits); if (v !== undefined) o[k] = v; }
+      return o;
+    }
+    return m;
+  }
+  function mergeList(b, m, t, at, cnt) {
+    const all = [...m, ...t];
+    if (all.length && all.every(x => isObj(x) && x.id != null)) { // things with an id: match them up
+      const by = l => new Map(l.map(x => [x.id, x])), B = by(b), M = by(m), out = [];
+      for (const x of t) { const v = merge3(B.get(x.id), M.get(x.id), x, at, cnt); if (v != null) out.push(v); }
+      const T = by(t); for (const x of m) if (!T.has(x.id) && !(B.has(x.id) && same(B.get(x.id), x))) out.push(x);
+      return out;
+    }
+    const key = x => JSON.stringify(sorted(x)), count = l => { const c = new Map(); for (const x of l) c.set(key(x), (c.get(key(x)) || 0) + 1); return c; };
+    const B = count(b), gone = new Map(B), out = []; for (const x of m) gone.set(key(x), (gone.get(key(x)) || 0) - 1); // gone > 0: we took it out, < 0: we put it in
+    for (const x of t) { const n = gone.get(key(x)) || 0; if (n > 0) gone.set(key(x), n - 1); else out.push(x); }
+    for (const x of m) { const n = gone.get(key(x)) || 0; if (n < 0) { gone.set(key(x), n + 1); out.push(x); } }
+    return out.every(x => isObj(x) && x.t) ? out.sort((x, y) => x.t - y.t) : out;
+  }
+  function mergePlot(b, m, t) { // one farm tile: a harvest or a new planting beats a watering
+    const crop = p => p && p.crop ? p.crop + p.pa : '', wet = p => { const w = Math.max(m && m.wu || 0, t && t.wu || 0); return w ? { ...p, wu: w } : p; };
+    if (!t || !m) return m || t; const cm = crop(m) !== crop(b), ct = crop(t) !== crop(b);
+    if (cm && ct) return crop(m) && !crop(t) ? m : wet(t);
+    if (cm) return wet(m); if (ct) return wet(t); return (m.wu || 0) > (t.wu || 0) ? m : t;
+  }
+  function mergeDoc(p, b, m, t) {
+    const [, code, kind, name] = p.split('/'), k = kind + '/' + name; if (!code || !kind) return merge3(b, m, t);
+    if (kind === 'plots') return mergePlot(b, m, t);
+    const own = window.ISL_MERGE && window.ISL_MERGE[k]; if (own) try { return own(b, m, t); } catch (e) { console.warn('merge', p, e); }
+    return merge3(b, m, t, '', COUNTS[k] || COUNTS[kind], k === 'state/seen');
+  }
+  const OWNRULE = /^worlds\/\w+\/state\/o?shop$/, bootAt = Date.now();
+  // send one whole-document change; true when it went in as it was, otherwise the merged document that went in instead
+  async function swap(o) {
+    let d = o.d, base = o.b === undefined ? null : o.b;
+    for (let i = 0; i < 8; i++) {
+      const r = await rpc('doc_swap', { p: o.p, d, base, op: o.id, by: UID });
+      if (!r) { await rpc('doc_set', { p: o.p, d, by: UID }); return true; } // a server without doc_swap
+      if (r.ok) return r.data ? r.data : i ? d : true; // data: an earlier try had got through after all
+      if (OWNRULE.test(o.p)) while (!window.ISL_MERGE && Date.now() - bootAt < 60000) await new Promise(r => setTimeout(r, 250)); // the game is still loading: wait for its rule
+      base = r.data; d = r.data == null ? o.d : mergeDoc(o.p, o.b, o.d, r.data);
+    }
+    throw new Error('busy'); // changed under us every time: try again shortly
+  }
+  let flushing = false, flushWait = 0; const stale = new Set(); // stale: changed on the server while our own change was on its way
   async function flush() {
     if (flushing || !outbox.length) return; flushing = true;
     try {
       while (outbox.length) {
-        const o = outbox[0];
-        if (o.op === 'set') await rpc('doc_set', { p: o.p, d: o.d, by: UID });
+        const o = outbox[0]; let got = true;
+        if (o.id && !o.tr) { o.tr = 1; persistNow(); } // from here on it may have reached the server, so later changes no longer fold into it
+        if (o.id) got = await swap(o);
+        else if (o.op === 'set') await rpc('doc_set', { p: o.p, d: o.d, by: UID });
         else if (o.op === 'update') await rpc('doc_merge', { p: o.p, d: o.d, by: UID });
         else if (o.op === 'delete') await rpc('doc_delete', { p: o.p });
-        outbox.shift(); persist(); flushWait = 0;
+        if (outbox[0] === o) outbox.shift(); persist(); flushWait = 0;
+        if (pending(o.p)) { if (got !== true) stale.add(o.p); } else if (stale.delete(o.p)) fetchDoc(o.p).catch(() => { }); else if (got !== true) put(o.p, got);
       }
       setOnline(true);
     } catch (e) {
@@ -102,11 +168,18 @@
     else { for (const p of [...cache.keys()]) if (parentOf(p) === cp) cache.delete(p); for (const r of rows || []) cache.set(r.path, r.data); }
     loadedColls.add(cp); persist(); for (const f of collSubs.get(cp) || []) f();
   }
+  const SHARED = /^worlds\/\w+\/(state|villagers|plots)\//; // both of you change these. Pockets, letters and so on have one writer
   function write(op, p, d) {
+    const b = clone(cache.get(p)) || null, two = SHARED.test(p) && op !== 'delete' && !(op === 'update' && !b);
     if (op === 'set') put(p, clone(d));
     else if (op === 'update') { const cur = cache.get(p); put(p, merge(cur ? clone(cur) : {}, clone(d))); }
     else put(p, null);
-    outbox.push({ op, p, d: clone(d) }); persist(); flush(); nudges(op, p, d);
+    if (two) {
+      let last = null; for (const o of outbox) if (o.p === p) last = o;
+      if (last && last.id && !last.tr) last.d = clone(cache.get(p)); // still waiting to go: fold this change into it
+      else outbox.push({ op: 'set', p, d: clone(cache.get(p)), b, id: rid() + rid() });
+    } else outbox.push({ op, p, d: clone(d) });
+    persist(); flush(); nudges(op, p, d);
     return Promise.resolve();
   }
   function doc(p) {
@@ -151,7 +224,7 @@
     const end = Date.now() + ms; flush(); while (outbox.length && Date.now() < end) await new Promise(r => setTimeout(r, 100));
     persistNow(); return !outbox.length || !needOnline && LS.get(OK) === JSON.stringify(outbox);
   }
-  const db = { doc, collection: coll, local: false, home: true, settle };
+  const db = { doc, collection: coll, local: false, home: true, settle, mergeDoc };
 
   // ---------------------------------------------------------------- live changes from the database
   let online = navigator.onLine, liveUp = false;
@@ -159,7 +232,7 @@
   function refetchAll() { for (const p of docSubs.keys()) if (docSubs.get(p).size) fetchDoc(p).catch(() => { }); for (const cp of collSubs.keys()) if (collSubs.get(cp).size) fetchColl(cp).catch(() => { }); }
   const live = sb.channel('h-' + HOUSE, { config: { broadcast: { self: false } } });
   live.on('broadcast', { event: 'doc' }, ({ payload: m }) => {
-    if (!m || !m.p || pending(m.p)) return;
+    if (!m || !m.p) return; if (pending(m.p)) { if (m.by !== UID) stale.add(m.p); return; }
     if (m.x) put(m.p, null); else if (m.d) put(m.p, m.d); else fetchDoc(m.p).catch(() => { });
   }).subscribe(st => { if (st === 'SUBSCRIBED') { if (liveUp) refetchAll(); liveUp = true; setOnline(true); } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') setOnline(false); });
 
