@@ -18,9 +18,9 @@ const IN_PAGE = () => {
     where: () => { const m = document.querySelector('#modal.on'), t = top(), n = t.id === 'modal' ? (__dev('openPanel') + ' "' + document.querySelector('#mTitle').textContent.trim() + '"') : t === document.body ? 'home screen' : t.id; const tab = t.querySelector && t.querySelector('.tab.on'); return n + (m && tab ? ' > ' + (tab.firstChild ? tab.firstChild.textContent : tab.textContent).trim() : ''); },
     list: () => { const n = {}; return all().map(e => { const k = key(e); n[k] = (n[k] || 0) + 1; return { key: k, n: n[k], kind: kind(e), off: e.disabled || e.getAttribute('aria-disabled') === 'true', picked: /\b(on|sel)\b/.test(e.className) || e.getAttribute('aria-selected') === 'true', text: (e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40) }; }); },
     fill: () => { for (const i of top().querySelectorAll('textarea,input:not([type=range]):not([type=checkbox])')) if (vis(i) && !i.value) { i.value = 'Hello'; i.dispatchEvent(new Event('input', { bubbles: true })); } },
-    aim: (k, n) => {
+    aim: (k, n) => { // a slider is tapped on its far side, so the tap always moves it, even when another screen has already set it
       const e = all().filter(e => key(e) === k)[n - 1]; if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-      const r = e.getBoundingClientRect(), x = r.left + r.width * (e.type === 'range' ? .25 : .5), y = r.top + r.height / 2, h = document.elementFromPoint(x, y);
+      const r = e.getBoundingClientRect(), x = r.left + r.width * (e.type === 'range' ? ((e.value - e.min) / (e.max - e.min) < .5 ? .75 : .25) : .5), y = r.top + r.height / 2, h = document.elementFromPoint(x, y);
       if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return { x, y, bad: 'is off the edge of the screen' };
       if (!h || !(e.contains(h) || h.contains(e) && h.closest('label'))) return { x, y, bad: 'is covered by ' + (h ? (h.id ? '#' + h.id : h.tagName.toLowerCase() + '.' + h.className) : 'nothing tappable') };
       return { x, y };
