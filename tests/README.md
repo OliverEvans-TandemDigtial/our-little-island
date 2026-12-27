@@ -11,6 +11,7 @@ node holidays.js               # a minute: opens the game on each special day
 node buttons.js pocket         # one screen from screens.js. V=1 prints progress, ALL=1 tries every item in long lists
 node world.js village          # one place
 SITE=/some/copy node static.js # check another copy of the site
+node digup.js                 # a minute: plants seeds and takes them out again with the hoe
 ```
 
 They use a pretend save, never a real island.
@@ -21,6 +22,7 @@ They use a pretend save, never a real island.
 - **buttons.js**: taps each button where it really is on the screen, as a finger would. It fails if the tap causes an error, changes nothing, or lands on something covering the button. Windows a tap opens are searched too.
 - **world.js**: stands beside each different thing in every place and room and taps it.
 - **holidays.js**: opens the game on each special day and checks the picture and Play lead to a home screen you can use.
+- **digup.js**: plants a seed and digs it up again, tapping as on a phone and as on a computer.
 
 ## When you change the game
 
