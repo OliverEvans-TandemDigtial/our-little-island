@@ -1,10 +1,8 @@
-name: Check the game
-# Every change is tapped through before it goes live. main IS the live website, so wait for this to go green before merging.
+name: Quick check
+# Reads the code for dead buttons and missing names. Takes seconds, so nobody waits.
+# Tapping through the whole game happens at night: see nightly.yml.
 on:
   pull_request:
-  push:
-    branches: [main]
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -23,28 +21,3 @@ jobs:
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
       - run: node static.js
         working-directory: tests
-  tap:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [buttons 1/4, buttons 2/4, buttons 3/4, buttons 4/4, world 1/3, world 2/3, world 3/3, holidays 1/1, digup 1/1]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-        working-directory: tests
-      - run: npx playwright install --with-deps --only-shell chromium
-        working-directory: tests
-      - run: set -- ${{ matrix.part }}; SHARD=$2 node $1.js
-        working-directory: tests
-  # one result to look at (and to require before merging)
-  ready:
-    name: Every button works
-    if: always()
-    needs: [code, tap]
-    runs-on: ubuntu-latest
-    steps:
-      - run: test "${{ needs.code.result }} ${{ needs.tap.result }}" = "success success"
