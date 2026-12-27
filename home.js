@@ -378,16 +378,7 @@
   async function nudgeOff() { // stop them on this device only: the server drops the address the next time it tries it
     if (!('serviceWorker' in navigator)) return; const reg = await navigator.serviceWorker.getRegistration(), sub = reg && reg.pushManager && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe();
   }
-  async function nudgeTest() { // TEMPORARY (Dec 27, Oliver asked): Settings > Notifications > "Send a test" pushes to this phone only
-    if (Notification.permission !== 'granted') return 'denied';
-    const reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription();
-    if (!sub) { if (await enablePush() !== 'granted') return 'error'; sub = await reg.pushManager.getSubscription(); }
-    if (!sub) return 'error';
-    await rpc('push_save', { uid: UID, sub: sub.toJSON() }); // so the server knows this exact phone
-    const { data, error } = await sb.functions.invoke('notify', { body: { k: HOUSE, from: UID, kind: 'test', body: 'Test nudge: notifications work on this phone 🌴', endpoint: sub.endpoint } });
-    if (error || !data) return 'error'; return data.sent ? 'sent' : (data.why || 'error');
-  }
-  window.islNudge = { can: () => canPush(), on: () => LS.get('isl-push') === 'on' && Notification.permission === 'granted', set: async on => { if (on) return enablePush(); LS.set('isl-push', 'no'); await nudgeOff(); return 'off'; }, test: nudgeTest };
+  window.islNudge = { can: () => canPush(), on: () => LS.get('isl-push') === 'on' && Notification.permission === 'granted', set: async on => { if (on) return enablePush(); LS.set('isl-push', 'no'); await nudgeOff(); return 'off'; } };
   async function refreshPush() { // keep the server's copy of this phone's subscription fresh
     try { if (LS.get('isl-push') !== 'on' || Notification.permission !== 'granted') return; const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await rpc('push_save', { uid: UID, sub: sub.toJSON() }); else await enablePush(); } catch (e) { console.warn('push', e); }
   }
