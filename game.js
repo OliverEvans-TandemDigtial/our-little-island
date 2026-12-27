@@ -9692,6 +9692,7 @@ function plotsTake(all) { // from the server: sort the beds by place
 }
 plotsTake({}); plotsSeen = false;
 { const _ua = useArea; useArea = function (id) { const r = _ua.apply(this, arguments); PLOTS = PLSET[ghCur(id)]; return r; }; }
+{ const _pb = pjBack; pjBack = function (s) { _pb(s); PLOTS = PLSET[ghCur()]; }; } // back from a quick look at another place (withArea)
 { const _p = perform; perform = function (tg) { if (ghCur() && tg.type === 'tile' && handTool() === 'pick') return toast('These beds stay dug. Just plant something'); return _p(tg); }; }
 function ghMove() { // the first greenhouse stood round fifteen beds on the island: bring them in, once
   if (!STARTED || !SHOP_IN || !PLANTD.got || !plotsSeen || PLANTD.d.ghm) return; const at = fbPos('greenhouse');
