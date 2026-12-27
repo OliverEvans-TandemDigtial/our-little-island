@@ -3874,9 +3874,12 @@ const JOBS = [
   { id: 'bridge', k: 'project:bridge', n: 1, text: 'Build the bridge to Bramble Wood', r: 0 },
 ];
 const JOBPIC = { pick: 'crop/carrot', stock: 'prop/crate', dig: 'icon/tool-hoe', plant: 'crop/carrot', water: 'icon/tool-watering-can', chop: 'icon/tool-axe', fence: 'prop/fence-gate', ferry: 'coast/ferry', tin: 'icon/item-coin', hug: 'icon/status-hug', gift: 'icon/item-gift', cabbage: 'crop/cabbage', crops: 'prop/basket-stack', cottage: 'building/cottage-repaired', coop: 'building/coop', hen: 'critter/hen', pet: 'icon/status-heart', eggs: 'prop/egg-basket', boat: 'coast/rowboat-mended', barn: 'building/barn', bridge: 'tree/oak' };
+const CHAPS = []; // { id, name, r: bonus coins, pic, jobs: [ids] }, filled in once every job is on the list (see "chapters")
 let JOBD = { c: {}, done: {} }, jobAdd = {}, jobSeen = false; var jobTimer = 0;
-const jobCount = j => Math.min(j.n, JOBD.c[j.k] || 0);
-const jobNext = () => JOBS.find(j => !JOBD.done[j.id]);
+const jobGot = j => { try { return j.f ? j.f() : JOBD.c[j.k] || 0; } catch (e) { return 0; } }; // j.f: read from the island itself (a thing built, pictures found), not counted
+const jobCount = j => Math.min(j.n, jobGot(j));
+// the job on screen: the one you tapped in the list (each phone its own), otherwise the first still to do
+const jobNext = () => { const p = isleGet('isl-job'); return p && JOBS.find(j => j.id === p && !JOBD.done[p]) || JOBS.find(j => !JOBD.done[j.id]); };
 function jobEv(k, sub) {
   tutEv(k); if (!CODE) return; const ks = [k]; if (sub) ks.push(k + ':' + sub);
   if (!ks.some(x => JOBS.some(j => j.k === x && !JOBD.done[j.id]))) return;
@@ -3888,17 +3891,42 @@ function jobFlush() {
   W(path, async () => {
     const ref = db.doc(path), s = await ref.get(), d = s.exists ? s.data() : { c: {}, done: {}, start: now() };
     d.c = d.c || {}; d.done = d.done || {}; for (const k in add) d.c[k] = (d.c[k] || 0) + add[k];
-    const won = JOBS.filter(j => !d.done[j.id] && (d.c[j.k] || 0) >= j.n); for (const j of won) d.done[j.id] = { t: now(), by: ME.uid };
-    await ref.set(d); JOBD = d; renderJob();
-    const pay = won.reduce((a, j) => a + j.r, 0); if (pay) shopWrite(x => { x.purse += pay; });
-    if (won.length) setTimeout(() => { for (const j of won) cheer({ pic: j.id === 'mabel' ? vPortrait(VBY.mabel) : JOBPIC[j.id] || 'icon/item-coin', title: 'Job done!', sub: j.text.replace(/ \(.*\)/, '') + (j.r ? `. +${j.r} coins` : '') }); if (JOBS.every(j => d.done[j.id])) cheer({ pic: 'building/cottage-repaired', title: 'Every job done!', sub: 'The island is well and truly yours' }); }, 300);
+    const won = JOBS.filter(j => !d.done[j.id] && !j.f && (d.c[j.k] || 0) >= j.n); for (const j of won) d.done[j.id] = { t: now(), by: ME.uid };
+    const chs = chapWon(d); await ref.set(d); JOBD = d; renderJob();
+    const pay = won.reduce((a, j) => a + j.r, 0) + chs.reduce((a, c) => a + c.r, 0); if (pay) shopWrite(x => { x.purse += pay; });
+    if (won.length || chs.length) setTimeout(() => jobCheer(won, chs, d), 300);
   });
 }
+function jobCheer(won, chs, d) {
+  for (const j of won) cheer({ pic: j.id === 'mabel' ? vPortrait(VBY.mabel) : JOBPIC[j.id] || 'icon/item-coin', title: 'Job done!', sub: j.text.replace(/ \(.*\)/, '') + (j.r ? `. +${j.r} coins` : '') });
+  for (const c of chs) cheer({ pic: c.pic, title: 'Chapter finished!', sub: `${c.name}. +${c.r} coins` });
+  if (JOBS.every(j => d.done[j.id])) cheer({ pic: 'building/cottage-repaired', title: 'Every job done!', sub: 'The island is well and truly yours' });
+}
+function chapWon(d) { const won = CHAPS.filter(c => !d.done['ch-' + c.id] && c.jobs.every(id => d.done[id])); for (const c of won) d.done['ch-' + c.id] = { t: now(), by: ME.uid }; return won; }
+// Jobs read from the island itself: looked at every few seconds, so anything the two of you did before they were on the list counts.
+// When you're both here only one phone writes it down (the first by id), so it is never paid twice; the other steps in if that one doesn't.
+let jobSeenAt = {};
+function jobsLook() {
+  if (!STARTED || !CODE || !db || !jobSeen || !JOBD.start) return; const ready = JOBS.filter(j => j.f && !JOBD.done[j.id] && jobGot(j) >= j.n), t = now();
+  for (const id in jobSeenAt) if (!ready.some(j => j.id === id)) delete jobSeenAt[id];
+  for (const j of ready) jobSeenAt[j.id] = jobSeenAt[j.id] || t;
+  const wait = partHere() && partnerUid() && partnerUid() < ME.uid ? 9000 : 2500; if (!ready.some(j => t - jobSeenAt[j.id] >= wait)) { if (openPanel === 'jobs' && jobsRedraw) jobsRedraw(); return renderJob(); }
+  jobSeenAt = {}; const path = wpath('state/jobs');
+  W(path, async () => {
+    const ref = db.doc(path), s = await ref.get(); if (!s.exists) return; const d = s.data(); d.done = d.done || {};
+    const won = ready.filter(j => !d.done[j.id]); if (!won.length) return; for (const j of won) d.done[j.id] = { t: now(), by: ME.uid }; const chs = chapWon(d);
+    await ref.set(d); JOBD = d; renderJob(); const pay = won.reduce((a, j) => a + j.r, 0) + chs.reduce((a, c) => a + c.r, 0); if (pay) shopWrite(x => { x.purse += pay; });
+    // more than two at once are things you did long ago: one line for those instead of a queue of banners
+    if (won.length > 2) toast(`${won.length} island jobs were already done. +${won.reduce((a, j) => a + j.r, 0)} coins`); jobCheer(won.length > 2 ? [] : won, chs, d);
+  });
+}
+setInterval(() => { try { jobsLook(); } catch (e) { console.warn('jobs', e); } }, 3000);
 function jobsWatch() {
   db.doc(wpath('state/jobs')).onSnapshot(s => {
-    const old = JOBD; JOBD = s.exists ? { c: { ...(s.data().c || {}) }, done: { ...(s.data().done || {}) } } : { c: {}, done: {} };
+    const old = JOBD; JOBD = s.exists ? { c: { ...(s.data().c || {}) }, done: { ...(s.data().done || {}) }, start: s.data().start || 1 } : { c: {}, done: {} };
     for (const k in jobAdd) JOBD.c[k] = (JOBD.c[k] || 0) + jobAdd[k]; // not saved yet
     if (jobSeen) for (const j of JOBS) { const d = JOBD.done[j.id]; if (d && !old.done[j.id] && d.by !== ME.uid) toast(nameOf(d.by) + ' finished a job: ' + j.text); }
+    if (jobSeen) for (const c of CHAPS) { const k = 'ch-' + c.id, d = JOBD.done[k]; if (d && !old.done[k] && d.by !== ME.uid) cheer({ pic: c.pic, title: 'Chapter finished!', sub: `${c.name}. +${c.r} coins` }); }
     if (!jobSeen && !s.exists && !DEMO) jobsStart();
     jobSeen = true; renderJob(); jobsRedraw && jobsRedraw();
   }, e => console.warn('db', e));
@@ -3953,11 +3981,18 @@ function renderJob() {
   if (shown(el) !== txt) el.textContent = txt;
 }
 let jobsRedraw = null;
+let chapOpen = null; // which chapter is unfolded in the list
 function openJobs() {
-  const draw = () => { const nx = jobNext();
-    $('#mBody').innerHTML = `<p class="small">Little jobs to get the island going. Either of you can do them, and each one puts coins in the shared purse.</p>
-    <ul class="jobs">${JOBS.map(j => { const d = JOBD.done[j.id], c = jobCount(j); return `<li class="${d ? 'done' : j === nx ? 'now' : ''}"><span>${d ? '&#10003;' : j === nx ? '&#9656;' : '&middot;'}</span><div><b>${esc(j.text)}</b>${!d && j.n > 1 ? ` <span class="small">${c}/${j.n}</span>` : ''}${d ? ` <span class="small">${esc(d.by === ME.uid ? 'you' : nameOf(d.by))}</span>` : ''}</div>${j.r ? `<i>${j.r}</i>` : ''}</li>`; }).join('')}</ul>`; };
-  modal('Island jobs', '', 'jobs', () => { jobsRedraw = null; }); jobsRedraw = draw; draw();
+  const draw = () => { const nx = jobNext(), cur = CHAPS.find(c => c.jobs.some(id => !JOBD.done[id])), on = chapOpen || (nx && CHAPS.find(c => c.jobs.includes(nx.id)) || cur || CHAPS[0]).id;
+    const li = j => { const d = JOBD.done[j.id], c = jobCount(j); return `<li class="${d ? 'done' : j === nx ? 'now' : ''}"${d ? '' : ` role="button" tabindex="0" data-job="${j.id}"`}><span>${d ? '&#10003;' : j === nx ? '&#9656;' : '&middot;'}</span><div><b>${esc(j.text)}</b>${!d && j.n > 1 ? ` <span class="small">${c}/${j.n}</span>` : ''}${d ? ` <span class="small">${esc(d.by === ME.uid ? 'you' : nameOf(d.by))}</span>` : ''}</div>${j.r ? `<i>${j.r}</i>` : ''}</li>`; };
+    $('#mBody').innerHTML = `<p class="small">Goals for the two of you, a chapter at a time. Do them in any order: tap one to keep it on screen. Each puts coins in the shared purse, and finishing a chapter adds a bonus.</p>` + CHAPS.map((c, i) => {
+      const n = c.jobs.filter(id => JOBD.done[id]).length, all = n === c.jobs.length, o = c.id === on, im = IMG[c.pic];
+      return `<div class="chap${all ? ' all' : ''}"><button class="chapH" data-chap="${c.id}" aria-expanded="${o}">${im ? `<img class="px" alt="" src="${src(c.pic)}">` : ''}<span><b>${i + 1}. ${esc(c.name)}</b><small>${all ? 'Finished' : `${n} of ${c.jobs.length} done`}</small></span><i>${all ? '&#10003;' : '+' + c.r}</i></button>${o ? `<ul class="jobs">${[...c.jobs].sort((a, b) => !!JOBD.done[a] - !!JOBD.done[b]).map(id => li(JOBS.find(j => j.id === id))).join('')}</ul>` : ''}</div>`; }).join(''); };
+  chapOpen = null; modal('Island jobs', '', 'jobs', () => { jobsRedraw = null; }); jobsRedraw = draw; draw();
+  $('#mBody').onclick = e => { const h = e.target.closest('[data-chap]'), l = e.target.closest('[data-job]');
+    if (h) { chapOpen = h.getAttribute('aria-expanded') === 'true' ? '-' : h.dataset.chap; sfx('pop'); draw(); const b = $(`[data-chap="${h.dataset.chap}"]`); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); } }
+    else if (l) { isleSet('isl-job', l.dataset.job); sfx('pop'); renderJob(); draw(); } };
+  $('#mBody').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.job) { e.preventDefault(); e.target.click(); } };
 }
 $('#job').onclick = openJobs;
 
@@ -8925,6 +8960,34 @@ setTimeout(() => setInterval(() => nTry('hello', eveHello), 2000), 5000);
 { const _ev = evText; evText = function (e) { const n = e.n || 1; return e.k === 'moth' ? `caught ${n > 1 ? n + ' moths' : MOTHS[e.crop] ? MOTHS[e.crop].a + ' ' + MOTHS[e.crop].n.toLowerCase().replace(' y', ' Y') : 'a moth'} and let ${n > 1 ? 'them' : 'it'} go` : e.k === 'star' ? 'found a fallen star' : e.k === 'mallow' ? `toasted ${n > 1 ? n + ' marshmallows' : 'a marshmallow'}` : e.k === 'grill' ? 'cooked a fish on the fire' : _ev(e); }; }
 JOBS.push({ id: 'net', k: 'moth', n: 1, text: 'Catch a moth in the evening (make a net first)', r: 25 }, { id: 'mallow', k: 'mallow', n: 1, text: 'Toast a marshmallow at a campfire in the evening', r: 20 }, { id: 'moonfl', k: 'harvest:moonflower', n: 1, text: 'Grow a moonflower and pick it in the evening', r: 40 });
 Object.assign(JOBPIC, { net: 'night/net', mallow: 'night/mallow-done', moonfl: 'crop/moonflower' });
+// ---- chapters (Dec 27, Oliver picked "goals for the second half"): the list used to stop at the evening jobs, with nothing about the
+// landslide, the woodland cottage, our shop, the mine or the telescope. f reads how far along the island is, so older progress counts.
+const built = id => () => SHOP && SHOP.done && SHOP.done[id] ? 1 : 0;
+JOBS.push(
+  { id: 'oak', n: 1, f: () => WRD.oak ? 1 : 0, text: 'Lift the fallen oak on Meadow Road together', r: 40 },
+  { id: 'slide', n: 1, f: () => WRD.slide.t ? 1 : 0, text: 'Clear the landslide with wood and stone (end of Meadow Road)', r: 80 },
+  { id: 'cove', n: 1, f: () => SEEN.d.a && SEEN.d.a.cove && Object.keys(SEEN.d.a.cove).length ? 1 : 0, text: 'Row out to Lighthouse Cove', r: 30 },
+  { id: 'star1', n: 1, f: () => Object.keys(STARD).length, text: 'Find a star picture with the telescope up the lighthouse', r: 40 },
+  { id: 'woodcot', n: 1, f: built('woodcot'), text: 'Mend the woodland cottage in Bramble Wood', r: 0 },
+  { id: 'ourshop', n: 1, f: built('ourshop'), text: 'Open your own shop in Larkhaven', r: 0 },
+  { id: 'sell10', n: 10, f: () => (OSD.last || []).length, text: 'Sell 10 things in your own shop', r: 60 },
+  { id: 'mine', n: 1, f: built('mine'), text: 'Prop up the old mine in Fell Hills', r: 60 },
+  { id: 'fallstar', n: 1, f: () => NIGHTD.d.n || 0, text: 'Find a fallen star after dark', r: 40 },
+  { id: 'moths5', n: 5, f: () => Object.values(MOTHD.d.n || {}).filter(n => n > 0).length, text: 'Catch 5 kinds of moth', r: 60 },
+  { id: 'h250', k: 'harvest', n: 250, text: 'Harvest 250 times between you', r: 150 },
+  { id: 'fish10', n: 10, f: () => FISH_KEYS.filter(k => FISHD.n[k] > 0).length, text: 'Catch 10 kinds of fish', r: 100 },
+  { id: 'tools3', n: 3, f: () => Object.values(TOOLD.up).filter(u => u && u.lv > 0).length, text: 'Upgrade 3 of your tools', r: 100 },
+  { id: 'friend5', n: 5, f: () => Math.max(0, ...VILLAGERS.map(v => heartsBest(v.id))), text: 'Reach 5 hearts with a villager', r: 100 },
+  { id: 'stars7', n: STARS10.length, f: () => Object.keys(STARD).length, text: 'Find all the star pictures', r: 150 });
+Object.assign(JOBPIC, { oak: 'tree/fallen-oak', slide: 'nature/gem-rock', cove: 'coast/rowboat-mended', star1: 'stars/boats', woodcot: 'building/cottage-repaired', ourshop: 'building/shop-open', sell10: 'icon/item-coin', mine: 'building/mine-entrance', fallstar: 'find/star', moths5: 'night/net', h250: 'prop/basket-stack', fish10: fishArt('bass'), tools3: 'icon/tool-pickaxe', friend5: 'icon/status-heart', stars7: 'stars/anchor' });
+CHAPS.push(
+  { id: 'settle', name: 'Settling in', r: 100, pic: 'crop/carrot', jobs: ['pick', 'stock', 'dig', 'plant', 'water', 'chop', 'fence', 'ferry', 'mabel', 'tin', 'hug', 'date', 'gift', 'fish', 'craft'] },
+  { id: 'right', name: 'Putting things right', r: 200, pic: 'building/coop', jobs: ['cabbage', 'crops', 'cottage', 'pot', 'coop', 'hen', 'pet', 'eggs', 'boat', 'barn'] },
+  { id: 'evening', name: 'Long evenings', r: 150, pic: 'night/mallow-done', jobs: ['net', 'mallow', 'moonfl', 'fallstar'] },
+  { id: 'bay', name: 'Across the bay', r: 250, pic: 'coast/rowboat-mended', jobs: ['cove', 'star1', 'bridge', 'oak', 'slide', 'ore', 'tool'] },
+  { id: 'own', name: 'Something of our own', r: 400, pic: 'building/shop-open', jobs: ['ourshop', 'sell10', 'woodcot', 'mine'] },
+  { id: 'long', name: 'The long view', r: 500, pic: 'stars/anchor', jobs: ['moths5', 'h250', 'fish10', 'tools3', 'friend5', 'stars7'] });
+{ const order = CHAPS.flatMap(c => c.jobs); JOBS.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); const lost = JOBS.filter(j => !order.includes(j.id)); if (lost.length) { console.warn('jobs without a chapter', lost.map(j => j.id)); CHAPS[CHAPS.length - 1].jobs.push(...lost.map(j => j.id)); } }
 { const _td = touchDL; touchDL = function (dl, T0) { _td(dl, T0); for (const f of [lanternDL, lampsDL, starDL, fireDL]) nTry(f.name, () => f(dl, T0)); }; }
 { const _ta = touchAir; touchAir = function (T0) { _ta(T0); nTry('moths', () => { ctx.setTransform(LOWRES ? 1 : Z, 0, 0, LOWRES ? 1 : Z, 0, 0); ctx.translate(-camX, -camY); mothAir(T0); }); }; }
 { const _md = momentsDraw; momentsDraw = function (T0) { nTry('sky', () => starSky(T0)); return _md(T0); }; }
