@@ -5548,6 +5548,7 @@ function openMenu() {
     const c = e.target.closest('[data-ctl]'); if (c) { settings.controls = c.dataset.ctl; saveSettings(); applyControls(); openMenu(); }
     const zm = e.target.closest('[data-zm]'); if (zm) { if (zm.dataset.zm === 'full') { closeModal(); goFull(); } else zoomBy(+zm.dataset.zm); return; }
     const dn = e.target.closest('[data-day]'); if (dn) { dayNudgeSet(dn.dataset.day); return; }
+    const nt = e.target.closest('[data-nudge-test]'); if (nt) { nudgeTest(nt); return; }
     const nu = e.target.closest('[data-nudge]'); if (nu) { nudgeSet(nu.dataset.nudge === 'true'); return; }
     const sn = e.target.closest('[data-snd]'); if (sn) { settings.sound = sn.dataset.snd === 'true'; saveSettings(); if (settings.sound) { audioOn(); sfx('pickup'); } openMenu(); return; }
     const tm = e.target.closest('[data-time]'); if (tm) { setClock(tm.dataset.time); openMenu(); }
@@ -5574,7 +5575,10 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 window.islVolume = () => { if (openPanel === 'volume') return closeModal(); modal('Volume', volRows(), 'volume'); const h = $('#mBody h3'); if (h) h.remove(); };
 const saveLine = () => db && db.local ? 'The island saves by itself, on this device only.' : `The island saves by itself, online, and is shared with your partner.${ROOM ? '' : ' You are not connected live right now, so you may not see each other walking about.'}`;
 // notifications (site only): the nudges home.js sends when a present, letter or list item arrives
-const nudgeChips = () => { const N = window.islNudge; if (!onSite() || !N || !N.can()) return ''; const on = N.on(); return `<h3>Notifications</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${on === v ? ' sel' : ''}" data-nudge="${v}">${l}</button>`).join('')}</div><p class="small">A nudge on this device when your partner leaves you a present, writes, adds to your list or arrives on the island.</p>${dayNudgeHtml()}`; };
+const nudgeChips = () => { const N = window.islNudge; if (!onSite() || !N || !N.can()) return ''; const on = N.on(); return `<h3>Notifications</h3><div class="chips">${[[true, 'On'], [false, 'Off']].map(([v, l]) => `<button class="chip${on === v ? ' sel' : ''}" data-nudge="${v}">${l}</button>`).join('')}${on && N.test ? '<button class="chip" data-nudge-test="1">Send a test</button>' : ''}</div><p class="small">A nudge on this device when your partner leaves you a present, writes, adds to your list or arrives on the island.</p>${dayNudgeHtml()}`; };
+// TEMPORARY test button (Dec 27, Oliver asked): sends a nudge to this phone only, to check notifications arrive. Remove once confirmed.
+async function nudgeTest(b) { b.disabled = true; let r; try { r = await window.islNudge.test(); } catch (e) { r = 'error'; } b.disabled = false;
+  toast(r === 'sent' ? 'Test sent. It should pop up on this phone in a few seconds' : r === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings first' : r === 'unknown' ? "The server doesn't know this phone yet. Turn notifications Off and On again, then try the test" : /^push /.test(r) ? (console.warn('test nudge', r), 'The phone refused the test. Turn notifications Off and On again') : 'Could not send the test. Check your internet and try again'); }
 async function nudgeSet(on) { let r; try { r = await window.islNudge.set(on); } catch (e) { r = 'error'; } if (on && r !== 'granted') toast(r === 'denied' ? 'Notifications are blocked for this site. Allow them in your browser settings first' : 'Could not turn notifications on. Try again in a moment'); if (openPanel === 'menu') openMenu(); }
 // ---- the daily nudge (Dec 27, Oliver picked "a gentle daily nudge"): off until you choose a time, at most one a day, and only when
 // something got ready since you last played. The server sends it (edge function daily, every hour); the game only tells it what is
