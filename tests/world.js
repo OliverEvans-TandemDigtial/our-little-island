@@ -2,6 +2,7 @@
 const L = require('./lib.js'); const only = process.argv[2], faults = new Set(); let taps = 0, busy = 0;
 const [PART, OF] = (process.env.SHARD || '1/1').split('/').map(Number);
 const PLACES = ['island', 'village', 'woods', 'meadow', 'hills', 'cove'];
+const SHED = `GARD.write(d=>{d.g={};['pan','keg','ager','seeder','rack','oil','mayo','compost','press','loom'].forEach((k,i)=>{d.g['w'+i]={k,x:1+i%5*2,y:4+(i>4?2:0),t:1,st:1,rm:'shed'}})});`; // one of each machine
 const fault = (w, m) => { const k = w + ': ' + m; if (!faults.has(k)) { faults.add(k); console.log('  FAULT  ' + k); } };
 // runs inside game.js: the different things in this place that a tap should do something with
 const THINGS = `(()=>{const T0=now(),seen=new Set(),out=[];for(const o of OBJ){if(o.fence||o.deco||o.kind==='deco'||o.kind==='grass'||!objState(o,T0).present)continue;const k=o.kind+'|'+(o.act||'')+'|'+(o.kind==='house'?o.id:o.act&&!/^(sit)$/.test(o.act)?o.k:o.kind==='info'?o.k:'');if(seen.has(k))continue;seen.add(k);out.push(o.id)}return out})()`;
@@ -16,9 +17,10 @@ const SNAP = `JSON.stringify([AREA,openPanel,toastBox.textContent,$('#hint').tex
       const [place, room] = job, name = room ? place + ' > ' + room : place, g = await L.page(b, site, { touch: false, w: 1000, h: 640, at: '2027-05-18T13:00:00' });
       try {
         await L.play(g); await g.dev(`settings.controls='tap';$('#hud').style.visibility='hidden'`);
-        const go = `(()=>{${CLEAN};if(${room ? 'true' : `AREA!=='${place}'`}){pjArea('${place}');useArea('${place}');${room ? `enterRoom({o:OBJ_BY['${room}']})` : ''}}})()`;
+        const go = `(()=>{${CLEAN};if(${room ? 'true' : `AREA!=='${place}'`}){pjArea('${place}');useArea('${place}');${room ? `${room === 'shed' ? SHED : ''}enterRoom({o:OBJ_BY['${room}']||{id:'${room}'}})` : ''}}})()`;
         await g.dev(go); await g.waitForTimeout(300); const ids = await g.dev(THINGS);
         if (!room) for (const r of await g.dev(`OBJ.filter(o=>o.kind==='house'&&ROOM_OF[o.id]||o.id==='cottage').map(o=>o.id)`)) jobs.push([place, r]);
+        if (place === 'island' && !room) jobs.push([place, 'shed']); // bought later on, so it has no door on a new island
         for (const id of ids) {
           await g.dev(go); const q = JSON.stringify(id);
           // stand on the nearest free tile, look at it, and find a spot on the screen where a tap lands on this very thing

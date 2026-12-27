@@ -82,7 +82,6 @@
     ["shed","capanno","capanni"],
     ["greenhouse","serra","serre"],
     // end farm2
-    ["corn cob","pannocchia","pannocchie"],
     // farm7: seven for the farm
     ["cherry","ciliegia","ciliegie","cherries"],
     ["plum","susina","susine"],
@@ -100,6 +99,7 @@
     ["loom","telaio","telai"],
     ["water channel","canale d'acqua","canali d'acqua"],
     // end farm7
+    ["corn cob","pannocchia","pannocchie"],
     ["wood","legno","legno"],
     ["stone","pietra","pietra"],
     ["fibre","fibra","fibra"],

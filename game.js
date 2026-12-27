@@ -5361,6 +5361,7 @@ function openBarPick(i) {
   d.innerHTML = b.opts().map((o, k) => `<button class="pk${barOn(b, o) ? ' on' : ''}" role="menuitem" data-k="${k}"><span class="slot"><img class="px" alt="" src="${o.img || src(o.icon)}"></span><b>${esc(o.name)}</b><small>${esc(o.sub)}</small></button>`).join('');
   $('#hint').textContent = ''; $('#hud').appendChild(d); const r = slot.getBoundingClientRect(), end = ($('#br').getBoundingClientRect().left || innerWidth) - 6; d.style.maxWidth = end - 6 + 'px'; const w = d.offsetWidth;
   d.style.left = Math.max(6, Math.min(end - w, r.left + r.width / 2 - w / 2)) + 'px'; d.style.bottom = (innerHeight - bar.getBoundingClientRect().top + 6) + 'px';
+  d.style.maxHeight = Math.max(120, bar.getBoundingClientRect().top - 12 - Math.max(...['#pocketBtn', '#micBtn', '#job'].map(q => $(q) ? $(q).getBoundingClientRect().bottom : 0))) + 'px'; // a full seed bag scrolls instead of covering the buttons at the top
   d.onclick = e => { const p = e.target.closest('[data-k]'); if (p) barPick(b, b.opts()[+p.dataset.k]); };
 }
 function closeBarPick() { const d = $('#barPick'); if (d) d.remove(); }

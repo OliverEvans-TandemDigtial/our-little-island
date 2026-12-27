@@ -1,5 +1,6 @@
 // Every screen the button check opens. ADD A LINE HERE when you add a window that a button on another listed screen does not open.
 // The value runs inside game.js. Buttons that open further windows are followed by themselves.
+const GLASS = "SHOP.done.greenhouse={t:1,by:ME.uid,x:FARMB.greenhouse.home[0],y:FARMB.greenhouse.home[1]};syncFarmB()";
 exports.SCREENS = {
   playing: '', pocket: 'openPocket()', menu: 'openMenu()', menuPeople: "menuTab='people';openMenu()", menuSettings: "menuTab='settings';openMenu()", quests: 'openQuests()', jobs: 'openJobs()',
   board: 'openBoard()', scrapbook: 'openBook()', build: 'openBuild()', howTo: 'howToPlay()', character: 'openCreator(false)', stall: 'openShop()', crate: 'openShop({crate:true})',
@@ -11,9 +12,13 @@ exports.SCREENS = {
   decorate: "enterRoom({o:{id:'cottage'}});decoOpen()",
   cheesePress: "POCKET.milk=6;GARD.write(d=>{d.g=d.g||{};d.g.tp={k:'press',x:30,y:20,t:1}});workUse({gar:'tp',x:0,y:0},GARD.d.g.tp)", loom: "POCKET.wool=6;GARD.write(d=>{d.g=d.g||{};d.g.tl={k:'loom',x:30,y:20,t:1}});workUse({gar:'tl',x:0,y:0},GARD.d.g.tl)",
   prizePumpkin: "POCKET.milk=2;GARD.write(d=>{d.g=d.g||{};d.g.tb={k:'bigpump',x:30,y:20,t:1,kg:60}});pumpUse({gar:'tb'})", weighIn: "GARD.write(d=>{d.g=d.g||{};d.g.tb={k:'bigpump',x:30,y:20,t:1,kg:60}});FEST_ACT.giant9()",
+  shed: "enterRoom({o:{id:'shed'}});openShed()", greenhouse: `${GLASS};openFarmB('greenhouse')`, seedBag: "PLANTD.write(d=>{d.got={tulipblue:{t:1,by:'u1'}}});openBarPick(BAR.findIndex(b=>b.g==='seeds'))", nameFlower: "f2Name('tulipblue',true)", renameFlower: "f2Name('tulipblue',false)",
+  ageing: "GARD.write(d=>{d.g=d.g||{};d.g.ta={k:'ager',x:30,y:20,t:1,j:{n:2,q:2,k:'fcheese',o:'aged-fcheese',at:now()-4*DAY,by:'u1',due:now()}}});workUse({gar:'ta',x:0,y:0},GARD.d.g.ta)",
   dogWalk: "delete PETS.dog;petAdopt('dog');PETS.dog=PETS.dog||{name:'Conker',t:1,hearts:2,day:{}};petWalk('dog');petCard('dog')", shopOpen: "OSD=osNorm({slots:[{k:'apple',n:8}],t0:now()});soStart();openOurShop()",
 };
 for (const v of ['mabel', 'bram', 'theo', 'june', 'hal', 'winnie', 'ned', 'ada', 'rowan', 'agnes', 'silas']) exports.SCREENS['talk-' + v] = `{const v=VBY['${v}'];v.here=true;if(v.x==null){v.x=P.x+10;v.y=P.y}talkTo(v)}`;
+// the farm machines: what goes in each one
+for (const k of ['pan', 'keg', 'ager', 'seeder', 'rack', 'oil', 'mayo', 'compost']) exports.SCREENS['machine-' + k] = `for(const i of ['strawberry','apple','sunflower','eggs','fcheese','flower','fibre','carrot'])POCKET[i]=8;GARD.write(d=>{d.g=d.g||{};d.g.tm={k:'${k}',x:30,y:20,t:1}});workUse({gar:'tm',x:0,y:0},GARD.d.g.tm)`;
 
 // screens before the island opens: how the page is loaded, and what shows it has arrived
 const at = '2027-05-18T13:00:00';
