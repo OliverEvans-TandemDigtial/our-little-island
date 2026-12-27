@@ -28,7 +28,7 @@ const IN_PAGE = () => {
     // everything a working button could change. Clocks and moving pictures are left out, or every button would look alive
     snap: () => {
       const q = s => { const e = document.querySelector(s); return e ? e.className + '|' + e.hidden + '|' + e.style.cssText + '|' + e.innerHTML : ''; };
-      const ui = ['#modal', '#title', '#toast', '#hint', '#bar', '#barPick', '#br', '#brPop', '#placeBar', '#deco', '#tut', '#zoom', '#vcBox', '#islPanel', '#instPanel', '#tr', '#gift', '#arr', '#reel'].map(q).join('~').replace(/\d+ (s|min|sec|seconds?) ago/g, '');
+      const ui = ['#modal', '#title', '#toast', '#hint', '#bar', '#barPick', '#br', '#brPop', '#placeBar', '#garBar', '#deco', '#tut', '#zoom', '#vcBox', '#islPanel', '#instPanel', '#tr', '#gift', '#arr', '#reel'].map(q).join('~').replace(/\d+ (s|min|sec|seconds?) ago/g, '');
       const val = [...document.querySelectorAll('input,textarea')].map(i => i.value).join('|');
       let g = ''; try { g = __dev(`JSON.stringify([settings,P.tool,P.emote&&P.emote.t,P.hugT,P.pushT,P.kissT,P.hold,P.netT,Math.round(Z*20),AREA,!!DSEQ,travelling,POCKET,openPanel,!!DECO&&DECO.sel,!!PLACE,PLOTS.length,!!SIGN_PLACE,particles.length>0&&particles[0].t])`); } catch (e) { }
       return ui + val + g + window.__asks + location.href + JSON.stringify(ISL_I18N && document.documentElement.lang);
@@ -36,7 +36,7 @@ const IN_PAGE = () => {
   };
 };
 // put the island back as it was, without the wait of loading it again
-const RESET = `(()=>{const f=[()=>{HOUR_TEST=null;if(ARRIVE)arrEnd(true)},()=>tutEnd(true),()=>decoClose(),()=>placeEnd(),()=>{SIGN_PLACE=false},()=>plantStop(),()=>closeBarPick(),()=>brClose(),()=>{if(P.seat)homeStand()},()=>{for(let i=0;i<4&&openPanel;i++){onClose=null;closeModal()}},
+const RESET = `(()=>{const f=[()=>{HOUR_TEST=null;if(ARRIVE)arrEnd(true)},()=>tutEnd(true),()=>decoClose(),()=>placeEnd(),()=>{SIGN_PLACE=false},()=>plantStop(),()=>{GPLACE=null;GDIR=0;garBar()},()=>closeBarPick(),()=>brClose(),()=>{if(P.seat)homeStand()},()=>{for(let i=0;i<4&&openPanel;i++){onClose=null;closeModal()}},
 ()=>{const g=$('#islPanel');if(g)g.remove()},()=>{toastBox.innerHTML='';toastLast='';CHEER=null;($('#cheer')||{}).innerHTML=''},()=>{P.tasks=[];P.path=null;P.hold=null;P.emote=null;P.hugT=0;P.busy=0;P.pushT=0;P.kissT=0;DSEQ=null},
 ()=>{for(const k in ITEMS)POCKET[k]=20},()=>{SHOP.purse=90000},()=>{bagTab='all';menuTab='island';boardTab='list'},()=>{settings.controls='tap';settings.sound=true},()=>{if(AREA!=='island'){useArea('island');P.x=(DOOR_X+.5)*T;P.y=(DOOR_Y+1.6)*T}},()=>{ISL_I18N.lang==='it'&&ISL_I18N.set&&ISL_I18N.set('en')}];
 const bad=[];for(const x of f)try{x()}catch(e){bad.push(e.message)}return bad.join('; ')})()`;
@@ -58,6 +58,7 @@ async function fresh(ctx, job) { // a page showing the job's screen
   g.errs.length = job.start ? g.errs.length : 0; return true;
 }
 
+const quiet = (where, key) => QUIET.some(([p, k]) => p.test(where) && k.test(key));
 const isNew = sees => sees.some(([id, k]) => !tested.has(id) && !((listed[k] || 0) >= PER_LIST)); // is there a button here nobody has tried?
 async function run(ctx, job, queue) {
   if (!await fresh(ctx, job)) return; let g = ctx.g; const where = await g.evaluate(() => __T.where()); const name = job.path.length ? where + ' (from ' + job.screen + ')' : where; screens.add(where);
@@ -69,12 +70,12 @@ async function run(ctx, job, queue) {
     if (!clean) { if (!await fresh(ctx, job)) return; g = ctx.g; } clean = false;
     await g.evaluate(() => __T.fill()); const label = `button ${b.text ? '"' + b.text + '"' : ''} ${b.key}`;
     let a = await g.evaluate(([k, n]) => __T.aim(k, n), [b.key, b.n]); if (a && a.bad) { await g.waitForTimeout(600); a = await g.evaluate(([k, n]) => __T.aim(k, n), [b.key, b.n]); } if (!a) continue; // the list changed under us: it is there again next time
-    if (a.bad) { fault(name, label + ' ' + a.bad); continue; }
+    if (a.bad) { if (!quiet(where, b.key)) fault(name, label + ' ' + a.bad); continue; }
     g.errs.length = 0; const s0 = await g.evaluate(() => __T.snap()); await L.tap(g, a.x, a.y); taps++;
     let did = false; for (let i = 0; i < 14 && !did; i++) { await g.waitForTimeout(i < 4 ? 60 : 150); if (g.loads !== ctx.loads) { did = true; break; } try { did = await g.evaluate(() => __T.snap()) !== s0; } catch (e) { did = true; ctx.dirty = true; } }
     await g.waitForTimeout(120);
     if (g.errs.length) { for (const e of new Set(g.errs)) fault(name, label + ' broke: ' + e); continue; }
-    if (!did) { if (!b.picked && !QUIET.some(([p, k]) => p.test(where) && k.test(b.key))) fault(name, label + ' did nothing'); continue; }
+    if (!did) { if (!b.picked && !quiet(where, b.key)) fault(name, label + ' did nothing'); continue; }
     if (g.loads !== ctx.loads) { ctx.dirty = true; await g.waitForTimeout(1500); for (const e of g.errs.splice(0)) fault(name, label + ' reloaded the page, then: ' + e); continue; }
     if (job.path.length < 5) { const w2 = await g.evaluate(() => __T.where()).catch(() => null); const sees = w2 ? (await g.evaluate(() => __T.list())).filter(x => !x.off).map(x => [w2 + '|' + x.key + '|' + x.n, w2 + '|' + x.kind]) : []; if (isNew(sees)) queue.push({ ...job, path: [...job.path, [b.key, b.n]], sees }); }
   }

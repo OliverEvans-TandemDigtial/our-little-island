@@ -22,7 +22,8 @@ exports.STARTS = {
   code: { page: { at, query: '' }, wait: '.pad button' },
   install: { page: { at, ls: { 'isl-install': 'ask' } }, wait: '#homePlay' },
 };
-// [screen, button]: a tap that rightly changes nothing you can see
+// [screen, button]: a tap that rightly changes nothing you can see, or a button that is meant to be covered
 exports.QUIET = [
+  [/^hud/, /^#emoBtn$/], // while its own panel is open, the smiley sits under it on short screens. A tap anywhere else closes the panel
 ];
 for (const r of ['cottage', 'boat', 'woodcot', 'ourshop', 'mine']) exports.SCREENS['repair-' + r] = `openRepair('${r}')`;
