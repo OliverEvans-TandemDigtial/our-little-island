@@ -1,6 +1,11 @@
-# Checks before a change goes live
+# Checks that the buttons work
 
-`main` is the live website, so anything merged is on the players' phones a minute later. These checks run by themselves on every pull request ("Every button works") and can be run by hand:
+`main` is the live website, so anything merged is on the players' phones a minute later.
+
+- **On every pull request:** only `static.js`, which takes seconds. Nothing else holds up a change.
+- **Every night at 03:17 UTC:** everything else, on the live game ("Nightly button check"). A fault it finds is fixed the next day. It can also be started by hand from the Actions tab.
+
+By hand:
 
 ```
 cd tests && npm install
