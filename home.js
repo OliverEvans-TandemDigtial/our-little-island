@@ -71,7 +71,8 @@
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   function merge3(b, m, t, at = '', cnt = null, bits = false) {
     if (cnt && cnt.test(at) && [b, m, t].every(v => v == null || typeof v === 'number')) return Math.max(0, (t || 0) + (m || 0) - (b || 0));
-    if (same(m, b) || same(m, t)) return t; if (same(t, b)) return m;
+    if (same(m, b)) return t; if (same(t, b)) return m;
+    if (!cnt && same(m, t)) return t; // with amounts, both ending on the same number still means two changes
     if (m == null || t == null) return m == null ? t : m; // one of you removed it, the other changed it: keep the change
     if (typeof m === 'number' && typeof t === 'number') return bits ? m | t : Math.max(m, t); // times, levels, records
     if (Array.isArray(m) && Array.isArray(t)) return mergeList(Array.isArray(b) ? b : [], m, t, at, cnt);

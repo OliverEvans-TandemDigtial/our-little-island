@@ -2059,7 +2059,7 @@ let SHOP = shopNorm(null), shopRedraw = null;
 function shopNorm(d) {
   d = d || {}; const slots = Array.from({ length: SLOTS }, (_, i) => { const s = (d.slots || [])[i]; return s && PRICE[s.k] && s.n > 0 ? { k: s.k, n: s.n | 0 } : null; });
   const crate = (d.crate || []).filter(c => c && PRICE[c.k] && c.n > 0).map(c => ({ k: c.k, n: c.n | 0, due: +c.due || 0 }));
-  return { slots, crate, t0: +d.t0 || 0, till: +d.till || 0, purse: +d.purse || 0, sold: { ...(d.sold || {}) }, last: [...(d.last || [])], done: { ...(d.done || {}) }, paid: { ...(d.paid || {}) }, plots: { ...(d.plots || {}) }, first: +d.first || 0, day: d.day ? { d: d.day.d, n: { ...(d.day.n || {}) } } : null };
+  return { slots, crate, t0: +d.t0 || 0, till: +d.till || 0, purse: +d.purse || 0, sold: { ...(d.sold || {}) }, last: [...(d.last || [])], done: { ...(d.done || {}) }, paid: { ...(d.paid || {}) }, plots: { ...(d.plots || {}) }, first: +d.first || 0, jp: { ...(d.jp || {}) }, day: d.day ? { d: d.day.d, n: { ...(d.day.n || {}) } } : null };
 }
 const shopStock = s => s.slots.reduce((a, x) => a + (x ? x.n : 0), 0);
 function shopSettle(s0, t) { // pure: the shop with every sale up to time t applied
@@ -3893,10 +3893,12 @@ function jobFlush() {
     d.c = d.c || {}; d.done = d.done || {}; for (const k in add) d.c[k] = (d.c[k] || 0) + add[k];
     const won = JOBS.filter(j => !d.done[j.id] && !j.f && (d.c[j.k] || 0) >= j.n); for (const j of won) d.done[j.id] = { t: now(), by: ME.uid };
     const chs = chapWon(d); await ref.set(d); JOBD = d; renderJob();
-    const pay = won.reduce((a, j) => a + j.r, 0) + chs.reduce((a, c) => a + c.r, 0); if (pay) shopWrite(x => { x.purse += pay; });
+    jobPay(won, chs);
     if (won.length || chs.length) setTimeout(() => jobCheer(won, chs, d), 300);
   });
 }
+// into the purse, with a note of what was paid for (shop.jp), so two phones finishing the same job can't both be paid
+function jobPay(won, chs) { const l = [...won.map(j => [j.id, j.r]), ...chs.map(c => ['ch-' + c.id, c.r])].filter(([, r]) => r); if (l.length) shopWrite(x => { for (const [id, r] of l) if (!x.jp[id]) { x.jp[id] = r; x.purse += r; } }); }
 function jobCheer(won, chs, d) {
   for (const j of won) cheer({ pic: j.id === 'mabel' ? vPortrait(VBY.mabel) : JOBPIC[j.id] || 'icon/item-coin', title: 'Job done!', sub: j.text.replace(/ \(.*\)/, '') + (j.r ? `. +${j.r} coins` : '') });
   for (const c of chs) cheer({ pic: c.pic, title: 'Chapter finished!', sub: `${c.name}. +${c.r} coins` });
@@ -3915,7 +3917,7 @@ function jobsLook() {
   W(path, async () => {
     const ref = db.doc(path), s = await ref.get(); if (!s.exists) return; const d = s.data(); d.done = d.done || {};
     const won = ready.filter(j => !d.done[j.id]); if (!won.length) return; for (const j of won) d.done[j.id] = { t: now(), by: ME.uid }; const chs = chapWon(d);
-    await ref.set(d); JOBD = d; renderJob(); const pay = won.reduce((a, j) => a + j.r, 0) + chs.reduce((a, c) => a + c.r, 0); if (pay) shopWrite(x => { x.purse += pay; });
+    await ref.set(d); JOBD = d; renderJob(); jobPay(won, chs);
     // more than two at once are things you did long ago: one line for those instead of a queue of banners
     if (won.length > 2) toast(`${won.length} island jobs were already done. +${won.reduce((a, j) => a + j.r, 0)} coins`); jobCheer(won.length > 2 ? [] : won, chs, d);
   });
@@ -7481,6 +7483,7 @@ function mergeShop(b0, m0, t0) {
     if (!r) { if (!p) t.plots[id] = q; else t.purse += Math.max(0, (q.coins || 0) - (p.coins || 0)); continue; } // the partner took it down
     for (const k of ['coins', 'wood', 'stone', 'fibre']) { const v = (q[k] || 0) - (p ? p[k] || 0 : 0); if (v) r[k] = Math.max(0, (r[k] || 0) + v); } if (p && (q.x !== p.x || q.y !== p.y)) { r.x = q.x; r.y = q.y; } }
   for (const id in t.done) delete t.plots[id];
+  for (const id in m.jp) { if (t.jp[id] && !b.jp[id]) t.purse -= m.jp[id]; t.jp[id] = t.jp[id] || m.jp[id]; } // a job you both finished in the same moment pays once
   t.paid = mgAdd(t.paid, b.paid, m.paid); t.purse = Math.max(0, t.purse); return JSON.parse(JSON.stringify(t));
 }
 function mergeOurShop(b0, m0, t0) {

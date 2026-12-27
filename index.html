@@ -283,7 +283,7 @@ div.bslot{cursor:default;opacity:.7}
 /* small text: nothing under 12px */
 .pk small,#tut .th span,.jobs li>i::after{font-size:12px}
 .jobs li[data-job]{cursor:pointer}.chap{margin:0 0 6px}.chapH{display:flex;gap:10px;align-items:center;width:100%;min-height:48px;padding:5px 10px;text-align:left;font:inherit;color:inherit;background:#0000000d;border:2px solid #d8c09a;border-radius:6px;cursor:pointer}
-.chapH img{width:32px;height:32px;object-fit:contain}.chapH span{flex:1;min-width:0}.chapH b,.chapH small{display:block}.chapH small{font-size:13px}.chapH i{font-style:normal;color:#8a5a18}.chapH[aria-expanded=true]{border-color:#8a5a38}.chap.all .chapH{opacity:.7}
+.chapH img{width:32px;height:32px;object-fit:contain}.chapH span{flex:1;min-width:0}.chapH b,.chapH small{display:block}.chapH small{font-size:13px}.chapH i{font-style:normal;color:#8a5a18}.chapH[aria-expanded=true]{border-color:#8a5a38}.chap.all .chapH{opacity:.7}@media (max-height:480px){.chap{margin-right:34px}}/* clear of the close button when scrolled */
 #tut .th span{opacity:.85}
 /* touch screens: every button at least 40px, most 44px */
 @media (pointer:coarse){
@@ -400,7 +400,7 @@ div.bslot{cursor:default;opacity:.7}
 .vol input{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;cursor:pointer;touch-action:pan-y}.vol input::-webkit-slider-runnable-track{height:10px;background:#d8b782;border:2px solid #7a4a2a;border-radius:3px}.vol input::-moz-range-track{height:8px;background:#d8b782;border:2px solid #7a4a2a;border-radius:3px}
 .vol input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:28px;margin-top:-11px;background:#e07a3a;border:3px solid #5a2a18;border-radius:4px}.vol input::-moz-range-thumb{width:16px;height:22px;background:#e07a3a;border:3px solid #5a2a18;border-radius:4px}.vol input:focus-visible{outline:2px solid #2f8f8a;outline-offset:1px}
 </style>
-<script src="i18n-it.js?v=20261227-d0afe9cf"></script><script src="i18n.js?v=20261227-d0afe9cf"></script><!-- first, so nothing flashes up in English -->
+<script src="i18n-it.js?v=20261227-64d0e415"></script><script src="i18n.js?v=20261227-64d0e415"></script><!-- first, so nothing flashes up in English -->
 </head>
 <body>
 <div id="splash" role="status" aria-live="polite"><img class="art" src="ui/splash.png" alt=""><div class="shade"></div>
@@ -413,8 +413,8 @@ window.splashP = function (p, msg) { var f = document.getElementById('splashFill
 window.splashDone = function () { var s = document.getElementById('splash'); if (!s || s.classList.contains('done')) return; splashP(1); setTimeout(function () { s.classList.add('done'); setTimeout(function () { s.remove(); }, 700); }, 250); };
 setTimeout(function () { window.splashDone(); }, 30000); /* never leave the splash up if something hangs */
 </script>
-<script src="gift.js?v=20261227-d0afe9cf"></script><!-- 25 December 2026 only -->
-<script src="events.js?v=20261227-d0afe9cf"></script><!-- New Year, Valentine's, Easter, Halloween -->
+<script src="gift.js?v=20261227-64d0e415"></script><!-- 25 December 2026 only -->
+<script src="events.js?v=20261227-64d0e415"></script><!-- New Year, Valentine's, Easter, Halloween -->
 <canvas id="game" aria-label="The island"></canvas>
 <div id="fade"></div>
 <div id="hud" hidden>
@@ -446,6 +446,7 @@ setTimeout(function () { window.splashDone(); }, 30000); /* never leave the spla
 </div>
 <div id="modal" role="dialog" aria-modal="true"><div id="sheet" class="panel"><h2><span id="mTitle"></span><button class="x" id="mClose" aria-label="Close">Close</button></h2><div class="body" id="mBody"></div></div></div>
 <style>
+:lang(it) .jobs li>i::after{content:" monete"}
 :lang(it) #hugBtn{padding-left:3px;padding-right:3px;letter-spacing:-.6px;font-size:12px}/* the longest word in that menu */
 #langPick{display:none;position:fixed;top:max(var(--ey),env(safe-area-inset-top));left:max(var(--ex),env(safe-area-inset-left));z-index:5}
 body:has(#title:not([hidden])) #langPick,body:has(#instPanel) #langPick{display:block}
@@ -458,8 +459,8 @@ body:has(#instPanel) #langPick{z-index:100000}
 <div id="rot">Turn your phone sideways for the best view</div>
 <script>window.ISL_CFG={"url": "https://jedopjkushsytoludkum.supabase.co", "anon": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImplZG9wamt1c2hzeXRvbHVka3VtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMzQ0NTgsImV4cCI6MjExMzYxMDQ1OH0.oxl_re--Z75a1tcRnDFV5kwcc0wGLmLdqlJ6jbj5-J0", "vapid": "BAVKdP8TrZfGoJmiDAgR2cf0X_f0I6XCHetmGByMc-KOLsvrHwpUfKlSV6gcFugt0zUJ6AOo63ufn46krIBXRX8"};</script>
 <script src="vendor/supabase-2.120.1.js"></script>
-<script src="home.js?v=20261227-d0afe9cf"></script>
-<script src="voice.js?v=20261227-d0afe9cf"></script>
-<script src="game.js?v=20261227-d0afe9cf"></script>
+<script src="home.js?v=20261227-64d0e415"></script>
+<script src="voice.js?v=20261227-64d0e415"></script>
+<script src="game.js?v=20261227-64d0e415"></script>
 </body>
 </html>
