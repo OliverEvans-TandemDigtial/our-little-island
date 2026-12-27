@@ -89,6 +89,11 @@
       return null;
     };
     let r = fit(true); if (r !== null) return r;
+    // "Sabrina watered 6 crops": a player's name, then something they did ("ha annaffiato 6 piante")
+    if (!deep) for (let i = s.indexOf(' '), n = 0; i > 0 && i <= 20 && n < 4; i = s.indexOf(' ', i + 1), n++) {
+      const who = s.slice(0, i), did = s.slice(i + 1); if (/^(you|we|they|it)$/i.test(who) || !/^[a-z]/.test(did)) continue;
+      const d = find(did, 1); if (d && /^((ti|vi) ha|ha|si è|è) /.test(d)) return who + ' ' + d;
+    }
     for (const x of [...s.matchAll(/[.!?] /g)].reverse()) { const a = find(s.slice(0, x.index + 1), deep + 1), b = a && find(s.slice(x.index + 2), deep + 1); if (b) return a + ' ' + b; } // two lines the game put together
     m = /^([^A-Za-z0-9]*)([^]*?)([^A-Za-z0-9]*)$/.exec(s);
     if (m && (m[1] || m[3]) && m[2]) { r = find(m[2], deep + 1); if (r !== null) return m[1] + r + m[3]; }
