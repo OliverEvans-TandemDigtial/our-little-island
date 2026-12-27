@@ -4679,7 +4679,7 @@ function coupleAway(items, since) { // extra lines for "While you were away"
 addEventListener('keydown', e => { if ((e.key === 'l' || e.key === 'L') && STARTED && !e.target.closest('input,textarea') && !(typeof PLACE !== 'undefined' && PLACE)) { if (openPanel === 'board') closeModal(); else if (!$('#modal').classList.contains('on')) openBoard(); } });
 // the windows use inline onclick handlers, and game.js runs inside a block, so these are put on window
 function boardSet(id) { boardTab = id; boardRedraw(); }
-Object.assign(window, { todoTick, todoWrite, todoAdd, openBoard, boardSet, giftCompose, giftSend, giftTap, giftOpen, closeModal });
+Object.assign(window, { todoTick, todoWrite, todoAdd, openBoard, boardSet, giftCompose, giftSend, giftTap, giftOpen, closeModal: () => closeModal() });
 if (DEMO) window.__couple = { get TODO() { return TODO; }, get GIFTS() { return GIFTS; }, set GIFTS(v) { GIFTS = v; }, coupleLog, showAway, giftOnStep, set firstAway(v) { firstAway = v; } };
 
 // ============================================================ first-run tour (Dec 15)
@@ -5451,7 +5451,7 @@ function positionLabels() {
 let openPanel = null, onClose = null;
 function modal(title, html, panel, close) { if (!$('#modal').classList.contains('on')) sfx('page', .8); $('#mTitle').textContent = title; $('#mBody').onclick = null; $('#mBody').innerHTML = html; $('#modal').classList.add('on'); openPanel = panel || 'x'; onClose = close || null; }
 function closeModal() { if ($('#modal').classList.contains('on')) sfx('close', .7); $('#modal').classList.remove('on'); const f = onClose; openPanel = null; onClose = null; if (f) f(); }
-$('#mClose').onclick = closeModal;
+$('#mClose').onclick = () => closeModal(); // by name, so later additions to closeModal count too
 $('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); }); // a tap meant for walking must not shut the "you found it" window
 const itemCell = (k, n, side) => `<button class="item" data-k="${k}" data-side="${side}" aria-label="${esc(ITEMS[k][1])} ${n}"><img class="px" alt="" src="${src(ITEMS[k][0])}"><b>${n}</b>${esc(ITEMS[k][1])}</button>`;
 // ---- the pocket (Dec 15, Oliver chose "a proper bag screen, toolbar as is"): a slot grid with category tabs, and a
@@ -5632,7 +5632,7 @@ function setSpeed(v) { // 1 = real time. Only the offline #demo island runs fast
   SPEED = v || 1; DAY = 86400000 / SPEED;
 }
 function applyControls() { $('#useBtn').hidden = true; document.body.classList.toggle('joy', settings.controls === 'joy'); }
-$('#useBtn').onclick = useFront;
+$('#useBtn').onclick = () => useFront();
 
 // ============================================================ avatar creator
 function openCreator(first, draft) { // draft: what was already typed and picked, when closing the first visit's window opens it again
@@ -6630,7 +6630,7 @@ function memShow(id) { memOpen = id || null; sfx('page', .6); bookDraw(); $('#mB
 function memSetTab(t) { memTab = t; bookDraw(); }
 function memCaption(id) { const v = $('#memCap').value.trim().slice(0, 140), m = MEMS.find(x => x.id === id); if (!m) return; m.notes = { ...(m.notes || {}), [ME.uid]: v }; const path = wpath('memories/' + id); W(path, async () => { const ref = db.doc(path), s = await ref.get(); if (!s.exists) return; const d = s.data(); d.notes = d.notes || {}; if (v) d.notes[ME.uid] = v; else delete d.notes[ME.uid]; await ref.set(d); }); sfx('pickup'); toast('Written in'); memShow(''); }
 function memDrop(id) { const b = $('#memDel'); if (b && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure? It is gone for you both'; return; } MEMS = MEMS.filter(x => x.id !== id); W(wpath('memories/' + id), () => db.doc(wpath('memories/' + id)).delete()); memShow(''); }
-Object.assign(window, { memSave, memShow, memSetTab, memCaption, memDrop, openBook, snapMoment, closeModal });
+Object.assign(window, { memSave, memShow, memSetTab, memCaption, memDrop, openBook, snapMoment, closeModal: () => closeModal() });
 // ---- ways in: bookshelf, O key, the camera in the smiley row, Menu (apply script)
 { const _ha = homeAct; homeAct = function (o) { if (o.act === 'books' && !DECO) return openBook(); return _ha(o); }; }
 addEventListener('keydown', e => { if ((e.key === 'o' || e.key === 'O') && STARTED && !e.target.closest('input,textarea') && !PLACE && !e.ctrlKey && !e.metaKey) { if (openPanel === 'book') closeModal(); else if (!$('#modal').classList.contains('on')) openBook(); } });
