@@ -65,7 +65,7 @@
   // Every change remembers what this phone saw before it (base). The server only takes it if that is still what's there; if the
   // partner changed it meanwhile (you were offline, or you both tapped at once) we get theirs back and add our own change on top.
   // merge3 is the general rule; game.js supplies its own for the stall and our shop (window.ISL_MERGE), where stock sells by itself.
-  const COUNTS = { 'state/garden': /^g\.[^.]+\.kg$/, 'state/chest': /^items\./, 'state/jobs': /^c\./, 'state/fish': /^(n\.|made$)/, 'state/farm': /^hay\./, 'state/home': /^store\./, 'state/bottle': /^n$/, 'state/night': /^n$/, 'state/moths': /^n\./, villagers: /^pts\./ }; // amounts: both changes count
+  const COUNTS = { 'state/garden': /^g\.[^.]+\.kg$/, 'state/chest': /^items\./, 'state/jobs': /^c\./, 'state/fish': /^(n\.|made$)/, 'state/farm': /^(hay\.|a\.[^.]+\.fond$)/, 'state/home': /^store\./, 'state/bottle': /^n$/, 'state/night': /^n$/, 'state/moths': /^n\./, villagers: /^pts\./ }; // amounts: both changes count
   const same = (a, b) => a === b || JSON.stringify(sorted(a)) === JSON.stringify(sorted(b)); // key order doesn't matter
   const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);

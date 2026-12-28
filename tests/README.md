@@ -18,6 +18,7 @@ node world.js village          # one place
 SITE=/some/copy node static.js # check another copy of the site
 node digup.js                 # a minute: plants seeds and takes them out again with the hoe
 node loose.js                 # under a minute: moves a barrel and the bench, puts things away and gets them back
+node bond.js                  # under a minute: strokes a cow, gives it a treat, walks with it and collects golden milk
 ```
 
 They use a pretend save, never a real island.
@@ -30,6 +31,7 @@ They use a pretend save, never a real island.
 - **holidays.js**: opens the game on each special day and checks the picture and Play lead to a home screen you can use.
 - **digup.js**: plants a seed and digs it up again, tapping as on a phone and as on a computer.
 - **loose.js**: moves things that stand about on the island, puts one away, takes it out of Build again, and opens the game again to see that it all stayed.
+- **bond.js**: strokes a cow in the pasture, gives it a treat, goes for a walk with it, takes its present and collects golden milk.
 
 ## When you change the game
 

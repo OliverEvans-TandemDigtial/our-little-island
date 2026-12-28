@@ -1290,14 +1290,14 @@ async function connectRoom() {
     const pr = liveTimes(p.peer, p.presence);
     if (!PART || PART.peer !== p.peer) { PART = { peer: p.peer, rx: pr.x, ry: pr.y, anim: 0 }; toast((pr.name || 'Your partner') + ' is here'); }
     const pa = ['village', 'woods', 'cove', 'meadow', 'hills'].includes(pr.a) || (isRoom(String(pr.a)) && AREA_NAME[pr.a]) ? pr.a : 'island'; if (PART.area && PART.area !== pa && !FERRY.ride) toast((pr.name || 'Your partner') + (isRoom(pa) ? ' went into ' + AREA_NAME[pa] : isRoom(PART.area) ? ' came back out' : pa === 'village' ? (PART.area === 'island' ? ' took the ferry to Larkhaven' : ' went to Larkhaven') : AREA_EXTRA[pa] ? ' went to ' + AREA_EXTRA[pa] : ' went home to the island')); if (PART.area !== pa) { PART.rx = +pr.x || 0; PART.ry = +pr.y || 0; }
-    Object.assign(PART, { area: pa, x: +pr.x || 0, y: +pr.y || 0, dir: (pr.d | 0) % 4, moving: !!pr.m, look: pr.look, name: String(pr.name || 'Partner').slice(0, 20), uid: pr.uid, hold: pr.hold || null, hugT: +pr.hug || 0, pushT: +pr.pu || 0, fish: pr.fi || null, kissT: +pr.ks || 0, emote: pr.em || null, tool: pr.tool, swing: +pr.sw || 0, sb: pr.sb || null, netT: +pr.nt || 0, mm: Math.min(5, pr.mm | 0), passT: +pr.mp || 0, fd: !/^find\/[a-z]+$/.test(pr.fd || '') ? null : PART.fd && PART.fd.k === pr.fd ? PART.fd : { k: pr.fd, t: now() }, fr: pr.fr && typeof pr.fr === 'object' ? { s: String(pr.fr.s), x: +pr.fr.x || 0, y: +pr.fr.y || 0 } : null, fc: !!pr.fc, ld: pr.ld && typeof pr.ld === 'object' && FARMD.a[pr.ld.id] ? { id: String(pr.ld.id), x: +pr.ld.x || 0, y: +pr.ld.y || 0, f: !!pr.ld.f, m: !!pr.ld.m } : null });
+    Object.assign(PART, { area: pa, x: +pr.x || 0, y: +pr.y || 0, dir: (pr.d | 0) % 4, moving: !!pr.m, look: pr.look, name: String(pr.name || 'Partner').slice(0, 20), uid: pr.uid, hold: pr.hold || null, hugT: +pr.hug || 0, pushT: +pr.pu || 0, fish: pr.fi || null, kissT: +pr.ks || 0, emote: pr.em || null, tool: pr.tool, swing: +pr.sw || 0, sb: pr.sb || null, netT: +pr.nt || 0, mm: Math.min(5, pr.mm | 0), passT: +pr.mp || 0, fd: !/^find\/[a-z]+$/.test(pr.fd || '') ? null : PART.fd && PART.fd.k === pr.fd ? PART.fd : { k: pr.fd, t: now() }, fr: pr.fr && typeof pr.fr === 'object' ? { s: String(pr.fr.s), x: +pr.fr.x || 0, y: +pr.fr.y || 0 } : null, fc: !!pr.fc, ld: pr.ld && typeof pr.ld === 'object' && FARMD.a[pr.ld.id] ? { id: String(pr.ld.id), x: +pr.ld.x || 0, y: +pr.ld.y || 0, f: !!pr.ld.f, m: !!pr.ld.m } : null, fo: folRead(pr.fo) });
     liveIn(pr);
     updatePartnerUI();
   }, e => console.warn('room peers', e));
 }
 function sendPresence() {
   if (!ROOM) return; const t = now(); if (t - presT < 90) return;
-  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null, nt: P.netT || 0, mm: malPres(), mp: P.passT || 0, fd: P.fd ? P.fd.k : null, fr: FERRY.ride && !ARRIVE ? { s: FERRY.ride.stage, x: Math.round(FERRY.ride.sx), y: Math.round(FERRY.ride.sy) } : null, fc: ferryHere() && (FERRY.onDeck || Date.now() < FERRY.calledUntil) ? 1 : 0, ld: LEAD ? { id: LEAD.id, x: Math.round(LEAD.x), y: Math.round(LEAD.y), f: LEAD.flip ? 1 : 0, m: LEAD.moving ? 1 : 0 } : null, pl: P.pull || 0, vt: liveTalk(), ac: liveOut(), pt: petPres(), sc: soPres() };
+  const pr = { a: AREA, x: Math.round(P.x), y: Math.round(P.y), d: P.dir, m: P.moving ? 1 : 0, look: ME.look, name: ME.name, uid: ME.uid, hold: P.hold, hug: P.hugT, pu: P.pushT || 0, em: P.emote, tool: P.tool, sw: P.swing, fi: fishPres(), ks: P.kissT || 0, sb: P.sb || null, nt: P.netT || 0, mm: malPres(), mp: P.passT || 0, fd: P.fd ? P.fd.k : null, fr: FERRY.ride && !ARRIVE ? { s: FERRY.ride.stage, x: Math.round(FERRY.ride.sx), y: Math.round(FERRY.ride.sy) } : null, fc: ferryHere() && (FERRY.onDeck || Date.now() < FERRY.calledUntil) ? 1 : 0, ld: LEAD ? { id: LEAD.id, x: Math.round(LEAD.x), y: Math.round(LEAD.y), f: LEAD.flip ? 1 : 0, m: LEAD.moving ? 1 : 0 } : null, pl: P.pull || 0, vt: liveTalk(), ac: liveOut(), pt: petPres(), sc: soPres(), fo: folPres() };
   const s = JSON.stringify(pr); if (s === lastPres) return; lastPres = s; presT = t;
   ROOM.presence(pr).catch(() => { });
 }
@@ -1922,7 +1922,7 @@ function villagerInFront() { const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][P.dir]
 // ---- conversation
 const HEART_WORDS = ['strangers', 'acquaintances', 'getting friendly', 'friends', 'good friends', 'close friends'];
 function islandNews() {
-  const verbs = { produce: 'collected eggs, milk or wool', animal: 'welcomed a new farm animal', water: 'watered crops', plant: 'planted', harvest: 'harvested', till: 'dug the farm soil', chop: 'chopped trees', mine: 'broke rocks', weed: 'pulled weeds', fence: 'built fences', buy: 'bought things at the market', gift: 'gave a villager a gift', letter: 'wrote a letter to their partner', stock: 'put produce out on the stall', collect: 'emptied the stall\'s coin tin', project: 'paid for an island project', chest: 'filled the shared chest', apple: 'picked apples', clear: 'cleared wilted plants', fish: 'went fishing', craft: 'made things', pot: 'emptied the crab pots' };
+  const verbs = { produce: 'collected eggs, milk or wool', bond: 'made better friends with a farm animal', animal: 'welcomed a new farm animal', water: 'watered crops', plant: 'planted', harvest: 'harvested', till: 'dug the farm soil', chop: 'chopped trees', mine: 'broke rocks', weed: 'pulled weeds', fence: 'built fences', buy: 'bought things at the market', gift: 'gave a villager a gift', letter: 'wrote a letter to their partner', stock: 'put produce out on the stall', collect: 'emptied the stall\'s coin tin', project: 'paid for an island project', chest: 'filled the shared chest', apple: 'picked apples', clear: 'cleared wilted plants', fish: 'went fishing', craft: 'made things', pot: 'emptied the crab pots' };
   return LOG.slice(-6).map(e => `${nameOf(e.by)} ${verbs[e.k] || e.k}${e.k === 'plant' || e.k === 'harvest' ? ' ' + (e.crop || 'crops') : ''} (${ago(e.t)})`).join('; ') || 'nothing much yet';
 }
 function vPrompt(v) {
@@ -3869,7 +3869,7 @@ const JOBS = [
   { id: 'cottage', k: 'project:cottage', n: 1, text: 'Mend the cottage: coins, wood and stone (planks by the door)', r: 50 },
   { id: 'coop', k: 'project:coop', n: 1, text: 'Build a chicken coop (hammer on the toolbar)', r: 40 },
   { id: 'hen', k: 'animal', n: 1, text: 'Get your first hen (tap the coop)', r: 20 },
-  { id: 'pet', k: 'pet', n: 1, text: 'Pet one of your hens (tap her)', r: 10 },
+  { id: 'pet', k: 'pet', n: 1, text: 'Stroke one of your hens (tap her)', r: 10 },
   { id: 'eggs', k: 'produce', n: 1, text: 'Collect eggs from the coop', r: 20 },
   { id: 'boat', k: 'project:boat', n: 1, text: 'Mend the rowboat', r: 0 },
   { id: 'barn', k: 'project:barn', n: 1, text: 'Build the barn for cows and sheep', r: 0 },
@@ -4193,11 +4193,8 @@ function drawAnimals(dl, T0) {
 function animalAt(wx, wy) { if (AREA !== 'island') return null; let best = null; { const p = LEAD && ANIM_AT[LEAD.id]; if (p && Math.abs(wx - p.x) < 13 && wy > p.y - 20 && wy < p.y + 6) return { id: LEAD.id, p }; } for (const [id, p] of Object.entries(ANIM_AT)) { if (!p || !FARMD.a[id]) continue; if (Math.abs(wx - p.x) < 11 && wy > p.y - 18 && wy < p.y + 5 && (!best || p.y > best.p.y)) best = { id, p }; } return best; }
 function petAnimal(hit) {
   const a = FARMD.a[hit.id]; if (!a) return; if (Math.hypot(P.x - hit.p.x, P.y - hit.p.y) > 40) { if (settings.controls !== 'joy') { P.tasks = []; P.path = null; queueTask({ type: 'walk', tx: Math.floor(hit.p.x / T), ty: Math.floor(hit.p.y / T) + 1 }); } return hint('Walk closer to ' + a.name); }
-  if (AREA === 'island') { if (LEAD) return LEAD.id === hit.id ? leadDrop() : toast(`Let ${FARMD.a[LEAD.id].name} go first`); if (aHappy(a) || aLoose(a)) return leadStart(hit.id); }
-  P.dir = dirOf(hit.p.x - P.x, hit.p.y - P.y); sfx('chime', .4); farmSay(hit.id);
-  for (let i = 0; i < 6; i++) particles.push({ x: hit.p.x + (Math.random() - .5) * 8, y: hit.p.y - 14, vx: (Math.random() - .5) * 16, vy: -14 - Math.random() * 10, t: now(), c: '#e0506a' });
-  if (aHappy(a)) return toast(a.name + ' leans into your hand');
-  farmWrite(d => { if (d.a[hit.id]) d.a[hit.id].pet = now(); }); jobEv('pet'); toast(a.name + ' loves that.' + (AREA === 'island' ? ` Tap again to ${AKIND[a.k].home === 'coop' ? 'pick ' + a.name + ' up' : 'bring ' + a.name + ' along'}` : ' Happy animals give a little extra'));
+  if (AREA === 'island') { if (LEAD) return LEAD.id === hit.id ? leadDrop() : toast(`Let ${FARMD.a[LEAD.id].name} go first`); if (aLoose(a)) return leadStart(hit.id); }
+  P.dir = dirOf(hit.p.x - P.x, hit.p.y - P.y); bondTouch(hit, a); // see "a bond with your animals"
 }
 // ---- the building panel: build, collect, add, babies, rehome
 function openFarmB(id) {
@@ -4212,9 +4209,9 @@ function openFarmB(id) {
     const mine = aHome(id), kinds = Object.entries(AKIND).filter(([kk, k]) => k.home === id && (!k.old || mine.some(([, a]) => a.k === kk))), full = mine.length >= b.cap;
     const ready = mine.reduce((n, [, a]) => n + aReady(a, t), 0);
     const hay = (FARMD.hay || {})[id] || 0, D = dayN(t), hungry = mine.filter(([, a]) => aAdult(a, t) && a.fed != null && a.fed < D).length, gz = grazeLeft(id);
-    $('#mBody').innerHTML = `<p class="small">${mine.length} of ${b.cap} places taken. Every grown animal that has eaten makes one thing a day and keeps up to ${keepFor(id)} for you. Pet them each day (tap them in the pasture) and they give a little extra.</p>
+    $('#mBody').innerHTML = `<p class="small">${mine.length} of ${b.cap} places taken. Every grown animal that has eaten makes one thing a day and keeps up to ${keepFor(id)} for you. Stroke them each day (tap them in the pasture): they give a little extra, and grow fonder of you.</p>
       ${ready ? `<button class="btn" id="fbCollect">Collect ${ready} thing${ready > 1 ? 's' : ''}</button>` : `<p class="empty">${mine.length ? 'Nothing to collect yet.' : 'No animals yet.'}</p>`}
-      <ul class="jobs">${mine.map(([aid, a]) => { const k = AKIND[a.k], r = aReady(a, t); return `<li><span>${aHappy(a, t) ? '&#9829;' : '&middot;'}</span><div><b>${esc(a.name)}</b> <span class="small">${aAdult(a, t) ? k.name.toLowerCase() + (a.fed != null && a.fed < dayN(t) ? ', hungry' : '') : k.baby.toLowerCase() + ', grown in ' + fmtLeft(a.born + GROW_DAYS * DAY - t)}${r ? ', ' + r + ' ' + (r === 1 && k.item === 'eggs' ? 'egg' : ITEMS[k.item][1].toLowerCase()) + ' waiting' : ''}${aLoose(a) ? ', shut out: bring home' : ''}</span></div><button class="btn ghost" data-rehome="${esc(aid)}" style="min-height:30px">Rehome</button></li>`; }).join('')}</ul>
+      <ul class="jobs">${mine.map(([aid, a]) => { const k = AKIND[a.k], r = aReady(a, t); return `<li><span>${aHappy(a, t) ? '&#9829;' : '&middot;'}</span><div><b>${esc(a.name)}</b> <span class="hearts" aria-label="${aFond(a)} of 5 hearts">${heartsHtml(aFond(a))}</span> <span class="small">${aAdult(a, t) ? k.name.toLowerCase() + (a.fed != null && a.fed < dayN(t) ? ', hungry' : '') : k.baby.toLowerCase() + ', grown in ' + fmtLeft(a.born + GROW_DAYS * DAY - t)}${r ? ', ' + r + ' ' + (r === 1 && k.item === 'eggs' ? 'egg' : ITEMS[k.item][1].toLowerCase()) + ' waiting' : ''}${aLoose(a) ? ', shut out: bring home' : ''}</span></div><button class="btn ghost" data-animal="${esc(aid)}" style="min-height:30px">Visit</button><button class="btn ghost" data-rehome="${esc(aid)}" style="min-height:30px">Rehome</button></li>`; }).join('')}</ul>
       <h3>Food</h3><p class="small">Each animal eats once a day: first the long grass near the ${b.name.toLowerCase()} (${gz ? gz + ' patch' + (gz > 1 ? 'es' : '') + ' left' : 'none left, it grows back in a day'}), then hay from the trough. With no food they make nothing that day, but they're fine.</p>
       <ul class="jobs"><li><span>&middot;</span><div><img class="px" alt="" src="${src('prop/hay-trough')}" style="width:30px;vertical-align:middle"> <b>${hay} hay</b> in the trough${hungry ? `, <b>${hungry} hungry</b> today` : ''}</div><button class="btn" id="fbHay"${POCKET.hay ? '' : ' disabled'}>${POCKET.hay ? 'Put in ' + POCKET.hay : 'No hay on you'}</button></li></ul>
       <p><button class="btn ghost" id="fbOrder"${s.purse < HAY_BUY.cost ? ' disabled' : ''}>Ask Ned for ${HAY_BUY.n} hay (${HAY_BUY.cost} coins)</button> <span class="small">Or cut long grass with the scythe, or grow a hay field.</span></p>
@@ -4230,8 +4227,8 @@ function openFarmB(id) {
     const cn = e.target.closest('#fbCancel'); if (cn) { if (!cn.dataset.sure) { cn.dataset.sure = 1; cn.textContent = 'Sure? Everything comes back'; return; } fbCancel(id); return closeModal(); }
     if (e.target.closest('#fbHay')) { const n = POCKET.hay || 0; if (!n) return; POCKET.hay = 0; savePocket(); farmWrite(d => { d.hay = d.hay || {}; d.hay[id] = (d.hay[id] || 0) + n; }); sfx('trough'); toast(n + ' hay in the trough'); setTimeout(feedTick, 300); return draw(); }
     if (e.target.closest('#fbOrder')) { if (s.purse < HAY_BUY.cost) return; shopWrite(d => { if (d.purse >= HAY_BUY.cost) d.purse -= HAY_BUY.cost; }); farmWrite(d => { d.hay = d.hay || {}; d.hay[id] = (d.hay[id] || 0) + HAY_BUY.n; }); sfx('coins'); toast(`Ned drops off ${HAY_BUY.n} hay at the ${b.name.toLowerCase()}`); setTimeout(feedTick, 300); return draw(); }
-    if (e.target.closest('#fbCollect')) { const got = {}; farmWrite(d => { for (const [aid, a] of Object.entries(d.a)) { if (AKIND[a.k]?.home !== id) continue; const r = aReady(a, t); if (!r) continue; if (a.fed != null) a.made = 0; else { const base = Math.max(a.last || 0, a.born + GROW_DAYS * DAY); a.last = t - ((t - base) % DAY); } if (d === FARMD) { const it = AKIND[a.k].item; got[it] = (got[it] || 0) + r + (aHappy(a, t) ? 1 : 0); } } });
-      for (const [it, n] of Object.entries(got)) { give(it, n); liveGot(it, n); } sfx('pickup'); if (got.milk) sfx('pail'); if (got.eggs) setTimeout(() => sfx('egg'), got.milk ? 900 : 60); if (got.wool) sfx('rustle'); jobEv('produce'); logEv('produce'); return draw(); }
+    if (e.target.closest('#fbCollect')) { const got = {}; farmWrite(d => { for (const [aid, a] of Object.entries(d.a)) { if (AKIND[a.k]?.home !== id) continue; const r = aReady(a, t); if (!r) continue; if (a.fed != null) a.made = 0; else { const base = Math.max(a.last || 0, a.born + GROW_DAYS * DAY); a.last = t - ((t - base) % DAY); } if (d === FARMD) bondGot(got, a, r + (aHappy(a, t) ? 1 : 0)); } });
+      for (const [it, n] of Object.entries(got)) { give(it, n); liveGot(it, n); } sfx('pickup'); const milk = got.milk || got.goldmilk; if (milk) sfx('pail'); if (got.eggs || got.goldeggs) setTimeout(() => sfx('egg'), milk ? 900 : 60); if (got.wool || got.goldwool) sfx('rustle'); jobEv('produce'); logEv('produce'); return draw(); }
     const by = e.target.closest('[data-buy]'); if (by) { const kk = by.dataset.buy, k = AKIND[kk]; if (s.purse < k.cost || aHome(id).length >= b.cap) return;
       const used = new Set(Object.values(FARMD.a).map(a => a.name)), name = k.names.find(n => !used.has(n)) || k.name + ' ' + (Object.keys(FARMD.a).length + 1), aid = kk + '-' + t.toString(36);
       shopWrite(d => { if (d.purse >= k.cost) d.purse -= k.cost; }); farmWrite(d => { d.a[aid] = { k: kk, name, born: t - GROW_DAYS * DAY, last: t, pet: 0, by: ME.uid }; });
@@ -4239,6 +4236,7 @@ function openFarmB(id) {
     const br = e.target.closest('[data-breed]'); if (br) { const kk = br.dataset.breed, k = AKIND[kk]; if (aHome(id).length >= b.cap) return;
       const used = new Set(Object.values(FARMD.a).map(a => a.name)), name = k.names.find(n => !used.has(n)) || 'Little ' + k.name, aid = kk + '-' + t.toString(36);
       farmWrite(d => { d.a[aid] = { k: kk, name, born: t, last: 0, pet: 0, by: ME.uid }; d.breed[id + kk] = t; }); sfx('chime'); cheer({ pic: k.kid || k.k, title: `A baby ${k.baby.toLowerCase()}!`.replace('baby calf', 'new calf'), sub: `Say hello to ${name}` }); logEv('animal'); return draw(); }
+    const an = e.target.closest('[data-animal]'); if (an) return animalCard(an.dataset.animal);
     const rh = e.target.closest('[data-rehome]'); if (rh) { const aid = rh.dataset.rehome, a = FARMD.a[aid]; if (!a) return;
       if (!rh.dataset.sure) { rh.dataset.sure = 1; rh.textContent = 'Sure?'; return; }
       farmWrite(d => { if (d.a[aid]) { d.gone.push({ name: d.a[aid].name, k: d.a[aid].k, t, by: ME.uid }); delete d.a[aid]; } }); toast(`${a.name} has gone to live with Ada and Ned. You can visit any time`); return draw(); }
@@ -9015,15 +9013,16 @@ JOBS.push(
   { id: 'fish10', n: 10, f: () => FISH_KEYS.filter(k => FISHD.n[k] > 0).length, text: 'Catch 10 kinds of fish', r: 100 },
   { id: 'tools3', n: 3, f: () => Object.values(TOOLD.up).filter(u => u && u.lv > 0).length, text: 'Upgrade 3 of your tools', r: 100 },
   { id: 'friend5', n: 5, f: () => Math.max(0, ...VILLAGERS.map(v => heartsBest(v.id))), text: 'Reach 5 hearts with a villager', r: 100 },
+  { id: 'animal3', n: 3, f: () => Math.max(0, ...Object.values(FARMD.a).map(aFond)), text: 'Reach 3 hearts with one of your animals', r: 60 },
   { id: 'stars7', n: STARS10.length, f: () => Object.keys(STARD).length, text: 'Find all the star pictures', r: 150 });
-Object.assign(JOBPIC, { oak: 'tree/fallen-oak', slide: 'nature/gem-rock', cove: 'coast/rowboat-mended', star1: 'stars/boats', woodcot: 'building/cottage-repaired', ourshop: 'building/shop-open', sell10: 'icon/item-coin', mine: 'building/mine-entrance', fallstar: 'find/star', moths5: 'night/net', h250: 'prop/basket-stack', fish10: fishArt('bass'), tools3: 'icon/tool-pickaxe', friend5: 'icon/status-heart', stars7: 'stars/anchor' });
+Object.assign(JOBPIC, { oak: 'tree/fallen-oak', slide: 'nature/gem-rock', cove: 'coast/rowboat-mended', star1: 'stars/boats', woodcot: 'building/cottage-repaired', ourshop: 'building/shop-open', sell10: 'icon/item-coin', mine: 'building/mine-entrance', fallstar: 'find/star', moths5: 'night/net', h250: 'prop/basket-stack', fish10: fishArt('bass'), tools3: 'icon/tool-pickaxe', friend5: 'icon/status-heart', animal3: 'critter/cow', stars7: 'stars/anchor' });
 CHAPS.push(
   { id: 'settle', name: 'Settling in', r: 100, pic: 'crop/carrot', jobs: ['pick', 'stock', 'dig', 'plant', 'water', 'chop', 'fence', 'ferry', 'mabel', 'tin', 'hug', 'date', 'gift', 'fish', 'craft'] },
   { id: 'right', name: 'Putting things right', r: 200, pic: 'building/coop', jobs: ['cabbage', 'crops', 'cottage', 'pot', 'coop', 'hen', 'pet', 'eggs', 'boat', 'barn'] },
   { id: 'evening', name: 'Long evenings', r: 150, pic: 'night/mallow-done', jobs: ['net', 'mallow', 'moonfl', 'fallstar'] },
   { id: 'bay', name: 'Across the bay', r: 250, pic: 'coast/rowboat-mended', jobs: ['cove', 'star1', 'bridge', 'oak', 'slide', 'ore', 'tool'] },
   { id: 'own', name: 'Something of our own', r: 400, pic: 'building/shop-open', jobs: ['ourshop', 'sell10', 'woodcot', 'mine'] },
-  { id: 'long', name: 'The long view', r: 500, pic: 'stars/anchor', jobs: ['moths5', 'h250', 'fish10', 'tools3', 'friend5', 'stars7'] });
+  { id: 'long', name: 'The long view', r: 500, pic: 'stars/anchor', jobs: ['moths5', 'h250', 'fish10', 'tools3', 'friend5', 'animal3', 'stars7'] });
 { const order = CHAPS.flatMap(c => c.jobs); JOBS.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); const lost = JOBS.filter(j => !order.includes(j.id)); if (lost.length) { console.warn('jobs without a chapter', lost.map(j => j.id)); CHAPS[CHAPS.length - 1].jobs.push(...lost.map(j => j.id)); } }
 { const _td = touchDL; touchDL = function (dl, T0) { _td(dl, T0); for (const f of [lanternDL, lampsDL, starDL, fireDL]) nTry(f.name, () => f(dl, T0)); }; }
 { const _ta = touchAir; touchAir = function (T0) { _ta(T0); nTry('moths', () => { ctx.setTransform(LOWRES ? 1 : Z, 0, 0, LOWRES ? 1 : Z, 0, 0); ctx.translate(-camX, -camY); mothAir(T0); }); }; }
@@ -9860,5 +9859,107 @@ function looseBar() {
     const card = (at, k, n, tip) => `<button class="bcard" ${at}${home ? '' : ' disabled'}><span class="slot"><img class="px" alt="" src="${src(k)}"></span><b>${n}</b><span class="ings"><span class="ing have nb">Free</span></span><small>${tip}</small></button>`;
     first.insertAdjacentHTML('afterend', `<h3>Around the island</h3><div class="bcards" id="looseCards">${card('data-loose="pick"', 'prop/apple-bucket', 'Move things', 'Barrels, bushes, the bench')}${out.map(o => card(`data-loose="${esc(o.id)}"`, o.k, looseName(o), 'Put away earlier')).join('')}</div>`);
     const f = $('#mBody').onclick; $('#mBody').onclick = e => { const b = e.target.closest('[data-loose]'); if (!b) return f(e); if (b.dataset.loose === 'pick') return loosePick(); const o = LOOSE_OUT[b.dataset.loose]; if (!o) return; closeModal(); GPLACE = null; SIGN_PLACE = false; looseMove(o); }; }; }
+// ==== a bond with your animals (Dec 28) ====
+// Every hen, cow and sheep has hearts of its own. A stroke from each of you a day and one treat a day bring it closer; nothing
+// ever takes hearts away. Saved on the animal in state/farm: fond (points), fd {uid: day you stroked it}, td (treat day),
+// gd (day its present was taken). Two hearts: it follows you about and finds you presents. Three: some of what it makes is
+// golden. Four: it comes along wherever you like, without a rope. Five: half of it is golden, and the presents are better.
+const ARTB = {"icon/item-goldeggs":["icon/icon_item-goldeggs_12x13.png",12,13,"iVBORw0KGgoAAAANSUhEUgAAAAwAAAANCAYAAACdKY9CAAABQ0lEQVR4nM2RvUtCARTFf0/N/EipwSc4ZOGQgxA1iGPg0GJrU1M0tQWF0B4RDU79JQUhirsQEVhREFiL0VPLj/T5ntptMJU+/oAOXC733sO953Lg30H52diLB2RU1HWOL96+cWwAu3FVFGBC4OA8C7U0TK+inW7QO0QAzJrByUNbYWdlRjqX69LIxETM20EYBdHzayJGQURLSSMTk+tUSBJBu1iaFQMATzQJ0h+EYsWxdAT1LJ1iDoDZiA8Ay0iccwEUK52r/bHgyTkc4U080STNqj5+envZLYmwij/kJeB3jvgVfYrq/SOFm3fSpVfOnkzFNhyWNQNo0HxuoWk6L+U+XreFu2IXgN4gfUkyhUbrA5fLCoCqOgnNjy/96cNWxCWLHi9+nxW9PVgAUNL65Js1clpX+WVcImiX4ekhzJ6MyACfvd6NBSt1grkAAAAASUVORK5CYII="],"icon/item-goldmilk":["icon/icon_item-goldmilk_11x15.png",11,15,"iVBORw0KGgoAAAANSUhEUgAAAAsAAAAPCAYAAAAyPTUwAAABhklEQVR4nHWSyyuEURjGf2cuJuM2wxiXiXL9A8hQSGIhyUbZKQ1/gJSFsrKxt5gk2VgpsrDRFBtJpkSMZqEkGffLDJnxzXzmWOj7zOfyW71v73uec56nI/jBks8ttXpo8U5kzkyZjX/QJWsqbLQ0O8nJNuEfdMnMuUUr1sfKZN/kOADp+A0VTRcAHJ4H5HwwJnTlxaFimWUR7Ppnv66zl6JGIyzMbFHtNuNrzJcApqlup2xvKyQQjFNcbgfg7WSNwOoZAPcvaUb7Cuivz5UWgMDmIwOdedQOr4Awk9PaQ69jmuDqLpDgIJwwGtRUNWweLw1dlZS7rQCoaRCauVRK0jvSjs3jRYkEuQ2F2d97YOf4ncunD5ZDr0JXLnVZsXm84OjB6qwEwOWwUFViNuasKIY4/8UEkFDSer5/kUhKo0GA1PMFRDf0/iGq/lbWnqFGI9+H/kD/KEs+t2xpdlJWV8T16SPHRzGu7lJsh5Msh16FYRlgosMhk6oknpTYswSKCnN7MX3nE+qujaEwUaJOAAAAAElFTkSuQmCC"],"icon/item-goldwool":["icon/icon_item-goldwool_14x12.png",14,12,"iVBORw0KGgoAAAANSUhEUgAAAA4AAAAMCAYAAABSgIzaAAAApUlEQVR4nGNkQAO7SqX+I/Pdup8xoqthYGBgYEHX4FrVj2oQQ+F/mAEwNW7dzxgZYZrQNaCD3W2FcEN3txUyMKFr+vfxDMO/j2cwNKIbzITMgWlg4jchaBALMgdZAzaDkA1gwWUTNpsJOhWfE2EAHqrO2dE4FSGDvVOXMrh1P2OE2/jz8XkGUtgsDAzQyGVg+G/jx4BXw5FN11CdCgPoyQ0dICc/ALzxYCdhHhHjAAAAAElFTkSuQmCC"]};
+for (const k in ARTB) { const [f, w, h, b] = ARTB[k]; PACK[f] = b; LIB[k] = f; SIZES[k] = [w, h]; }
+const BOND_AT = [0, 3, 8, 15, 25, 40], GOLD_PART = [0, 0, 0, .25, .35, .5], FINE = { eggs: 'goldeggs', milk: 'goldmilk', wool: 'goldwool' };
+const aFond = a => { const n = a.fond || 0; let h = 0; while (h < 5 && n >= BOND_AT[h + 1]) h++; return h; };
+const aStroked = a => (a.fd || {})[ME.uid] === dayN();
+Object.assign(ITEMS, { goldeggs: ['icon/item-goldeggs', 'Golden eggs'], goldmilk: ['icon/item-goldmilk', 'Golden milk'], goldwool: ['icon/item-goldwool', 'Golden wool'] });
+Object.assign(PRICE, { goldeggs: 30, goldmilk: 60, goldwool: 85 }); Object.assign(PLURAL, { goldeggs: 'golden eggs', goldmilk: 'golden milk', goldwool: 'golden wool' });
+Object.assign(ITEM_INFO, { goldeggs: 'Only a hen who is very fond of you lays these. Worth much more than ordinary eggs.', goldmilk: 'Only a cow who is very fond of you gives this. Worth much more than ordinary milk.', goldwool: 'Only a sheep who is very fond of you grows this. Worth much more than ordinary wool.' });
+for (const k of Object.values(FINE)) { in7(BAG_CAT.find(c => c[0] === 'animals')[2], k); in7(GIFTABLE, k); }
+for (const [id, k] of [['theo', 'goldeggs'], ['mabel', 'goldwool'], ['hal', 'goldmilk'], ['ada', 'goldwool'], ['bram', 'goldeggs'], ['agnes', 'goldmilk']]) { if (SHOP_LIKES[id]) in7(SHOP_LIKES[id], k); if (GIFT_FAV[id]) in7(GIFT_FAV[id], k); }
+const TREATS = { hen: ['wheat', 'sweetcorn', 'strawberry', 'potato'], cow: ['apple', 'carrot', 'cabbage', 'wheat'], sheep: ['carrot', 'cabbage', 'apple'], goat: ['apple', 'carrot', 'cabbage'] };
+const LIKES_B = { hen: 'Loves wheat, sweetcorn, strawberries and potatoes.', cow: 'Loves apples, carrots, cabbages and wheat.', sheep: 'Loves carrots, cabbages and apples.', goat: 'Loves apples, carrots and cabbages.' };
+const FINDS_B = { hen: ['shell', 'flower', 'fibre'], cow: ['flower', 'apple', 'fibre'], sheep: ['flower', 'shell', 'fibre'], goat: ['flower', 'stone', 'apple'] }, BEST_B = { hen: 'gem', cow: 'bouquet', sheep: 'wool', goat: 'cheese' };
+const PERK_B = { 2: 'At 2 hearts: follows you about, and finds you little presents.', 3: 'At 3 hearts: some of what you collect is golden.', 4: 'At 4 hearts: goes for walks with you, no rope needed.', 5: 'At 5 hearts: half of it is golden, and the presents get better.' };
+const JOY_B = ['closes its eyes and leans on you', 'nudges you for more', 'has been waiting for you all day', 'follows your hand'];
+
+function bondHearts(p, n = 6) { for (let i = 0; i < n; i++) particles.push({ x: p.x + (Math.random() - .5) * 10, y: p.y - 14, vx: (Math.random() - .5) * 16, vy: -14 - Math.random() * 10, t: now(), c: i % 3 ? '#e0506a' : '#f4a0b0' }); }
+function bondAdd(id, fn) { // one step closer; says so when that makes a whole new heart
+  const a = FARMD.a[id]; if (!a) return; const was = aFond(a); farmWrite(d => { if (!d.a[id]) return; const x = d.a[id] = { ...d.a[id] }; x.fond = (x.fond || 0) + 1; fn(x); });
+  const b = FARMD.a[id], h = aFond(b); if (h <= was) return; logEv('bond', b.name);
+  cheer({ pic: AKIND[b.k].k, title: h === 5 ? `${b.name} is your best friend` : `${b.name} likes you more!`, sub: { 1: 'Your first heart together', 2: 'Follows you about now, and finds you presents', 3: 'Some of what you collect will be golden', 4: 'Will walk with you now, no rope needed', 5: 'All five hearts' }[h] });
+}
+function bondFind(id, a) { // what it has found for you today, or null. Worked out from the day, so you both see the same thing
+  const h = aFond(a), D = dayN(), s = aSeed(id); if (h < 2 || a.gd === D || h2(D, s, 4401) >= .07 * h) return null;
+  if (h === 5 && h2(D, s, 4402) < .25) return BEST_B[a.k]; const L = FINDS_B[a.k] || FINDS_B.cow; return L[Math.floor(h2(D, s, 4403) * L.length)]; }
+function bondTouch(hit, a) { // a tap on an animal you're beside: take its present, stroke it, and after that its own page
+  const id = hit.id, it = bondFind(id, a);
+  if (it) { farmWrite(d => { if (d.a[id]) d.a[id] = { ...d.a[id], gd: dayN() }; }); give(it, 1, true); renderBar(); sfx('gift'); farmSay(id); bondHearts(hit.p, 4); return toast(`${a.name} found something for you: ${ITEMS[it][1].toLowerCase()}`); }
+  if (aStroked(a)) return animalCard(id);
+  sfx('chime', .4); farmSay(id); bondHearts(hit.p); const D = dayN();
+  bondAdd(id, x => { x.pet = now(); x.fd = { ...(x.fd || {}), [ME.uid]: D }; }); jobEv('pet'); toast(`${a.name} ${pick1(JOY_B)}`);
+}
+function bondGot(got, a, n) { // called while collecting: n things from this animal, some of them golden
+  const it = AKIND[a.k].item, g = FINE[it] ? Math.min(n, Math.floor(n * GOLD_PART[aFond(a)] + Math.random())) : 0; if (n - g) got[it] = (got[it] || 0) + n - g; if (g) got[FINE[it]] = (got[FINE[it]] || 0) + g; }
+function animalCard(id) {
+  const a = FARMD.a[id]; if (!a) return; const K = AKIND[a.k], t = now(), h = aFond(a), baby = !aAdult(a, t), pts = a.fond || 0, days = Math.max(1, Math.floor((t - a.born) / DAY) + 1), nx = h < 5 ? BOND_AT[h + 1] - pts : 0, tr = (TREATS[a.k] || TREATS.cow).find(k => POCKET[k] > 0), had = a.td === dayN(t);
+  const out = AREA === 'island' && ANIM_AT[id] && !LEAD, hen = K.home === 'coop', fol = !!FOL[id];
+  modal(a.name, `<div style="display:flex;gap:14px;align-items:center"><img class="px" alt="" src="${src(baby && K.kid ? K.kid : K.k)}" style="width:96px;height:84px;object-fit:contain;image-rendering:pixelated"><div><p>${esc(a.name)} the ${(baby ? K.baby : K.name).toLowerCase()}. With you for ${days} day${days > 1 ? 's' : ''}.</p><div class="hearts" style="font-size:22px" aria-label="${h} of 5 hearts">${heartsHtml(h)}</div>${h < 5 ? `<div class="hbar"><i style="width:${Math.round((pts - BOND_AT[h]) / (BOND_AT[h + 1] - BOND_AT[h]) * 100)}%"></i></div>` : ''}</div></div>
+    <p class="small">${h < 5 ? PERK_B[Math.max(2, h + 1)] : 'The best of friends.'}</p>
+    <p style="display:flex;flex-wrap:wrap;gap:8px">${out ? `<button class="btn" id="anWalk">${fol ? 'Stay here' : h >= 4 ? 'Walk with me' : hen ? 'Pick up' : 'Bring along on the rope'}</button> ${h >= 4 && !fol ? `<button class="btn ghost" id="anRope">${hen ? 'Pick up' : 'Bring along on the rope'}</button> ` : ''}` : ''}<button class="btn${out ? ' ghost' : ''}" id="anTreat"${tr && !had && h < 5 ? '' : ' disabled'}>${h >= 5 ? 'As happy as can be' : had ? 'Had a treat today' : tr ? 'Give a treat' : 'No treat on you'}</button></p>
+    <p class="small">${LIKES_B[a.k] || LIKES_B.cow}</p>${h < 5 ? '<p class="small">One stroke a day from each of you, and one treat a day.</p>' : ''}
+    <p><input id="anName" maxlength="14" value="${esc(a.name)}" autocomplete="off" aria-label="Name"> <button class="btn ghost" id="anRen">Rename</button></p>`, 'animal');
+  const on = (q, fn) => { const b = $(q); if (b) b.onclick = fn; }, rope = () => { closeModal(); leadStart(id); };
+  on('#anRope', rope); on('#anWalk', () => { if (!fol && h < 4) return rope(); closeModal(); if (FOL[id]) { folEnd(id); return toast(`${a.name} stays here`); } if (folStart(id, Infinity)) toast(`${a.name} is coming with you. Tap ${a.name} to stop`); });
+  on('#anTreat', () => { const D = dayN(), x = FARMD.a[id]; if (!x || x.td === D || !(POCKET[tr] > 0)) return; POCKET[tr]--; if (!POCKET[tr]) delete POCKET[tr]; savePocket(); renderBar(); closeModal(); sfx('trough'); farmSay(id); if (ANIM_AT[id]) bondHearts(ANIM_AT[id], 9); bondAdd(id, y => { y.td = D; }); toast(`${a.name} loved the ${ITEMS[tr][1].toLowerCase()}`); });
+  on('#anRen', () => { const n = $('#anName').value.trim().slice(0, 14); if (n && n !== a.name) farmWrite(d => { if (d.a[id]) d.a[id] = { ...d.a[id], name: n }; }); closeModal(); toast('Saved'); });
+}
+
+// ---- following you about. Whoever it follows works out where it walks and tells the other phone (presence field fo), then
+// each phone walks it back to where the clock says it should be
+const FOL = {}, FOL_THEIRS = {}, FOL_HOME = {}, FOL_REST = {}, FOL_FOR = [0, 0, 16, 24, 36, 60], FOL_MAX = 3; let folT = 0;
+const _restPos = aPos; // where it would be if it weren't following anybody
+aPos = function (id, a, t) {
+  if (AREA === 'island' && !(LEAD && LEAD.id === id) && herder() !== id) { const f = FOL[id] || FOL_THEIRS[id] || FOL_HOME[id]; if (f) return { x: f.x, y: f.y, moving: f.moving, flip: f.flip, fol: true }; }
+  return _restPos(id, a, t); };
+const folPres = () => { const L = Object.entries(FOL).map(([id, f]) => ({ id, x: Math.round(f.x), y: Math.round(f.y), f: f.flip ? 1 : 0, m: f.moving ? 1 : 0 })); return L.length ? L : null; };
+const folRead = v => Array.isArray(v) ? v.slice(0, FOL_MAX).filter(q => q && FARMD.a[q.id]).map(q => ({ id: String(q.id), x: +q.x || 0, y: +q.y || 0, f: !!q.f, m: !!q.m })) : [];
+function folStart(id, secs) {
+  const a = FARMD.a[id], p = ANIM_AT[id]; if (!a || !p || AREA !== 'island' || FOL_THEIRS[id] || herder() === id) return false;
+  if (!aRoute([p.x, p.y], aSnap(P.x, P.y + 4) || [p.x, p.y])) { if (secs === Infinity) hint(`Go round to ${a.name}, the way is blocked`); return false; }
+  if (secs === Infinity) for (const k in FOL) if (FOL[k].till !== Infinity) folEnd(k);
+  delete NUDGE['island:' + id]; delete FOL_HOME[id]; FOL[id] = { x: p.x, y: p.y, flip: !!p.flip, moving: false, till: now() + secs * 1000, out: JSON.stringify(a.out || 0), pts: null, pt: 0 }; farmSay(id); bondHearts(p, 3); return true;
+}
+function folEnd(id) { // left on the far side of a shut gate it stays there, like one let off the rope; otherwise it ambles back
+  const f = FOL[id], a = FARMD.a[id]; delete FOL[id]; FOL_REST[id] = now() + 45000; if (!f || !a) return;
+  withArea('island', () => { const q = aSnap(f.x, f.y, 6); if (!q) return; const lab = aLab(...q), home = aHomeLabs(AKIND[a.k].home), far = a.out && !aWayHome(a);
+    if (home.size && (!home.has(lab) || far)) farmWrite(d => { if (d.a[id]) d.a[id] = { ...d.a[id], out: { x: Math.floor(q[0]), y: Math.floor(q[1]), s: Math.floor(now() / ASEG) } }; }); });
+  if (AREA === 'island') FOL_HOME[id] = { x: f.x, y: f.y, flip: f.flip, moving: false, pts: null }; }
+function folWalk(f, step) { // along f.pts by step pixels
+  const sx = f.x; let go = step; while (go > 0 && f.pts && f.pts.length) { const [x, y] = f.pts[0], l = Math.hypot(x - f.x, y - f.y); if (l <= go) { f.x = x; f.y = y; f.pts.shift(); go -= l; } else { f.x += (x - f.x) / l * go; f.y += (y - f.y) / l * go; go = 0; } }
+  if (Math.abs(f.x - sx) > .05) f.flip = f.x > sx; if (go < step) f.mt = now(); f.moving = now() - (f.mt || 0) < 160; }
+const folFree = f => { const n = f.pts && f.pts[0]; return !n || lineOk([f.x, f.y], n); }; // nobody walks through a gate that shut meanwhile
+const folGate = f => { const n = f.pts && f.pts[0]; if (!n) return false; const l = Math.min(12, Math.hypot(n[0] - f.x, n[1] - f.y)), a = Math.atan2(n[1] - f.y, n[0] - f.x); for (let d = 0; d <= l; d += 4) if (FENCE_AT.has(Math.floor((f.x + Math.cos(a) * d) / T) + ',' + Math.floor((f.y + Math.sin(a) * d - 1) / T))) return true; return false; };
+function folStep(dt) {
+  const T0 = now(), theirs = partHere() && PART.fo || [], ids = Object.keys(FOL);
+  for (const id in FOL_THEIRS) if (!theirs.some(q => q.id === id)) { const f = FOL_THEIRS[id]; delete FOL_THEIRS[id]; if (AREA === 'island' && FARMD.a[id]) FOL_HOME[id] = { ...f, pts: null }; }
+  if (AREA !== 'island' || travelling || DSEQ || FERRY.ride) { for (const id of ids) folEnd(id); for (const id in FOL_HOME) delete FOL_HOME[id]; return; }
+  for (const q of theirs) { if (FOL[q.id]) { if (String(PART.peer) < String(myPeer)) delete FOL[q.id]; else continue; } const f = FOL_THEIRS[q.id] || (FOL_THEIRS[q.id] = { x: q.x, y: q.y }), k = Math.hypot(q.x - f.x, q.y - f.y) > 70 ? 1 : .18; delete FOL_HOME[q.id]; delete NUDGE['island:' + q.id]; f.x += (q.x - f.x) * k; f.y += (q.y - f.y) * k; f.flip = q.f; f.moving = q.m; }
+  const hr = gameNow().getHours() + gameNow().getMinutes() / 60, late = hr >= 18.6 || hr < 7;
+  ids.forEach((id, i) => { const f = FOL[id], a = FARMD.a[id]; if (!f) return; if (!a || herder() === id || (LEAD && LEAD.id === id)) { delete FOL[id]; return; }
+    const far = Math.hypot(P.x - f.x, P.y - f.y); if (T0 > f.till || late || far > 190 || JSON.stringify(a.out || 0) !== f.out) { const say = f.till === Infinity; folEnd(id); if (say) toast(late ? `${a.name} heads home to bed` : `${a.name} has wandered off`); return; }
+    const side = (i % 3 - 1) * 15, back = 24 + (i === 1 ? 8 : 0), [ux, uy] = [[0, -1], [1, 0], [-1, 0], [0, 1]][P.dir], want = aSnap(P.x + ux * back + (uy ? side : 0), P.y + 4 + uy * back + (ux ? side : 0), 2);
+    if (want && T0 - f.pt > 350 && Math.hypot(want[0] - f.x, want[1] - f.y) > (P.moving ? 5 : 16)) { f.pt = T0; const r = aRoute([f.x, f.y], want); f.pts = r ? r.slice(1) : null; if (!r && ++f.lost > 5) { folEnd(id); return; } if (r) f.lost = 0; f.lost = f.lost || 0; }
+    if (f.till !== Infinity && folGate(f)) return folEnd(id); // it only leaves the pasture when you ask it along, so nobody gets shut out by accident
+    if (!folFree(f)) f.pts = null; folWalk(f, Math.min(84, 30 + far * .9) * dt); });
+  for (const id in FOL_HOME) { const f = FOL_HOME[id], a = FARMD.a[id], p = a && _restPos(id, a, T0); if (!p) { delete FOL_HOME[id]; continue; } const d = Math.hypot(p.x - f.x, p.y - f.y); if (d < 5) { delete FOL_HOME[id]; continue; }
+    if ((!f.pts || !f.pts.length || !folFree(f)) && T0 - (f.pt || 0) > 300) { f.pt = T0; const r = aRoute([f.x, f.y], [p.x, p.y]); if (!r) { delete FOL_HOME[id]; continue; } f.pts = r.slice(1); } folWalk(f, 44 * dt); }
+  if (T0 - folT < 1300) return; folT = T0; if (LEAD || late || openPanel || TUT || PLACE || ARRIVE || Object.values(FOL).some(f => f.till === Infinity) || Object.keys(FOL).length >= FOL_MAX) return;
+  for (const id in ANIM_AT) { const p = ANIM_AT[id], a = FARMD.a[id]; if (!p || !a || p.lead || p.fol || a.out || T0 < (FOL_REST[id] || 0)) continue; const h = aFond(a); if (h < 2 || Math.hypot(p.x - P.x, p.y - P.y) > 70 || Math.random() > .12 + h * .1) continue; if (folStart(id, FOL_FOR[h])) return; }
+}
+{ const _u = update; update = function (dt) { _u(dt); if (!STARTED) return; try { folStep(dt); } catch (e) { tWarn('following', e); } }; }
+{ const _c = critList; critList = function () { return _c().filter(b => !b.farm || !(FOL[b.id] || FOL_THEIRS[b.id])); }; } // you can walk through one that is at your heels, so it is never in the way
+{ const _l = leadStart; leadStart = function (id) { if (FOL_THEIRS[id]) return toast(`${FARMD.a[id].name} is out with ${partnerName()}`); _l(id); if (LEAD && LEAD.id === id) { delete FOL[id]; delete FOL_HOME[id]; } }; }
+{ const _d = drawAnimals; drawAnimals = function (dl, T0) { _d(dl, T0); if (AREA !== 'island' && AREA !== 'in-coop' && AREA !== 'in-barn') return; // the present, held up over its head
+  for (const id in ANIM_AT) { const p = ANIM_AT[id], a = FARMD.a[id]; if (!p || !a || p.lead) continue; const it = bondFind(id, a), im = it && IMG[ITEMS[it][0]]; if (!im) continue; const b = IMG[AKIND[a.k].k], x = Math.round(p.x - im.width / 2), y = Math.round(p.y - (b ? b.height : 16) - im.height - 3 - Math.abs(Math.sin(T0 / 420 + aSeed(id))) * 3); dl.push({ y: p.y + .3, f: () => ctx.drawImage(im, x, y) }); } }; }
+{ const _ev = evText; evText = function (e) { return e.k === 'bond' ? `became better friends with ${e.crop}` : _ev(e); }; }
+// ==== end of a bond with your animals ====
 boot().catch(e => { console.error(e); showTitle('Something went wrong starting up: ' + (e && e.message)); });
 }
