@@ -6129,10 +6129,18 @@ function makeIt(r) {
   for (const [k, n] of Object.entries(r.need)) { if (k === 'anyfish') { let left = n; for (const f of fishOwned()) { const u = Math.min(left, POCKET[f]); POCKET[f] -= u; if (!POCKET[f]) delete POCKET[f]; left -= u; if (!left) break; } } else { POCKET[k] -= n; if (!POCKET[k]) delete POCKET[k]; } }
   give(r.out, r.n, true); sfx('pop'); toast(`Made ${r.n > 1 ? r.n + ' ' : ''}${ITEMS[r.out][1].toLowerCase()}`); logEv('craft', r.out); fishSave(d => { d.made = (d.made || 0) + 1; });
 }
+// Groups (Dec 28, Oliver): each recipe sits in one. A recipe nobody listed here lands in the last group, so it is never lost
+const CRAFT_GROUPS = [['food', 'Food', ['jam', 'smoked', 'pie', 'cake']], ['outings', 'Fishing and moths', ['bait', 'bait2', 'crabpot', 'net']], ['gifts', 'Gifts', ['necklace', 'scarf']], ['island', 'Island and farm', ['sign', 'seedbag']]];
+let craftTab = 'all';
+const craftList = id => { const seen = RECIPES.filter(r => !r.letter || vmailHas(r.letter)), named = CRAFT_GROUPS.flatMap(g => g[2]), g = CRAFT_GROUPS.find(g => g[0] === id), last = id === CRAFT_GROUPS[CRAFT_GROUPS.length - 1][0];
+  return !g ? seen : seen.filter(r => g[2].includes(r.id) || (last && !named.includes(r.id))).sort((a, b) => canMake(b) - canMake(a)); }; // what you can make now comes first
+function craftCard(r) { const ok = canMake(r), pr = PRICE[r.out];
+  return `<div class="rec${ok ? ' ok' : ''}"><span class="slot rimg"><img class="px" alt="" src="${src(ITEMS[r.out][0])}"></span><div class="rtxt"><b>${esc(ITEMS[r.out][1])}${r.n > 1 ? ' x' + r.n : ''}</b>${pr ? ` <span class="small">sells for ${pr}</span>` : ''}<div class="ings">${Object.entries(r.need).map(([k, n]) => { const h = haveOf(k); return `<span class="ing${h >= n ? ' have' : ''}"><img class="px" alt="" src="${src(ingArt(k))}">${h}/${n} ${esc(ingName(k))}</span>`; }).join('')}</div><div class="small">${esc(r.note)}</div></div><button class="btn${ok ? '' : ' ghost'}" data-fx="make:${r.id}"${ok ? '' : ' disabled'}>Make</button></div>`; }
 function craftDraw() {
   if (openPanel !== 'craft') return;
-  $('#mBody').innerHTML = `<p class="small">Make things from what's in your pocket, anywhere. Made goods sell at your stall and make lovely gifts.</p><div class="recs">${RECIPES.filter(r => !r.letter || vmailHas(r.letter)).map(r => { const ok = canMake(r), pr = PRICE[r.out];
-    return `<div class="rec${ok ? ' ok' : ''}"><span class="slot rimg"><img class="px" alt="" src="${src(ITEMS[r.out][0])}"></span><div class="rtxt"><b>${esc(ITEMS[r.out][1])}${r.n > 1 ? ' x' + r.n : ''}</b>${pr ? ` <span class="small">sells for ${pr}</span>` : ''}<div class="ings">${Object.entries(r.need).map(([k, n]) => { const h = haveOf(k); return `<span class="ing${h >= n ? ' have' : ''}"><img class="px" alt="" src="${src(ingArt(k))}">${h}/${n} ${esc(ingName(k))}</span>`; }).join('')}</div><div class="small">${esc(r.note)}</div></div><button class="btn${ok ? '' : ' ghost'}" data-fx="make:${r.id}"${ok ? '' : ' disabled'}>Make</button></div>`; }).join('')}</div>
+  const groups = CRAFT_GROUPS.filter(g => craftTab === 'all' || g[0] === craftTab).map(g => [g, craftList(g[0])]).filter(([, l]) => l.length);
+  $('#mBody').innerHTML = `<div class="tabs" role="tablist">${[['all', 'All'], ...CRAFT_GROUPS].map(([id, l]) => `<button class="tab${craftTab === id ? ' on' : ''}" role="tab" aria-selected="${craftTab === id}" data-fx="group:${id}">${l}<i>${craftList(id).filter(canMake).length || ''}</i></button>`).join('')}</div>
+    <p class="small">Make things from what's in your pocket, anywhere. The number on a group is how many you can make right now.</p>${groups.map(([g, l]) => `${craftTab === 'all' ? `<h3>${g[1]}</h3>` : ''}<div class="recs">${l.map(craftCard).join('')}</div>`).join('')}
     <p><button class="btn ghost" data-fx="pocket">Back to pocket</button> <button class="btn ghost" data-fx="journal">Fish journal</button></p>`;
 }
 function openCraft() { modal('Make things', '', 'craft'); craftDraw(); $('#mBody').onclick = null; $('#mBody').scrollTop = 0; }
@@ -6154,6 +6162,7 @@ function openJournal() { modal('Fish journal', '', 'journal'); journalDraw(); $(
   if (bagSel === 'crabpot') { const det = $('#mBody .bdet h4'); if (det && !$('#mBody [data-fx="pot"]')) det.insertAdjacentHTML('afterend', '<p><button class="btn" data-fx="pot">Put it in the sea</button></p>'); } }; }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-fx]'); if (!b || !$('#modal').contains(b)) return; const a = b.dataset.fx;
   if (a === 'craft') return openCraft(); if (a === 'journal') return openJournal(); if (a === 'pocket') return openPocket(); if (a === 'pot') return potPlaceStart();
+  if (a.startsWith('group:')) { craftTab = a.slice(6); sfx('pickup'); craftDraw(); $('#mBody').scrollTop = 0; return; }
   if (a.startsWith('make:')) { const r = RECIPES.find(x => x.id === a.slice(5)); if (r) { makeIt(r); craftDraw(); } } });
 { const st = document.createElement('style'); st.textContent = `
 #reel{position:fixed;inset:0;z-index:40;display:none;touch-action:none;user-select:none;-webkit-user-select:none}#reel.on{display:block}
