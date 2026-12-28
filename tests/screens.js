@@ -9,6 +9,7 @@ exports.SCREENS = {
   map: 'openMap()', desk: 'deskOpen()', bottle: 'bottleOpen(0)', present: "giftCompose('shell')", photo: "snapMoment('snap')", away: 'firstAway=1;showAway()', welcome: 'firstAway=0;showAway()',
   boat: 'boatPrompt()', ferry: 'ferryPrompt()', landslide: 'wrSlidePanel()', coconuts: 'festShy()', cat: "delete PETS.cat;petAdopt('cat')", dog: "delete PETS.dog;petAdopt('dog')", logOut: 'askLogOut()', volume: 'islVolume()', gone: 'GONE=false;worldGone()',
   smiley: "$('#emoBtn').click()", seeds: "openBarPick(BAR.findIndex(b=>b.g==='seeds'))", tools: "openBarPick(BAR.findIndex(b=>b.g==='build'))", placeCoop: "startPlace('coop')", tour: 'tutStart(0)',
+  moveBarrel: "LOOSED.write(d=>{d.m={}});looseAsk(OBJ_BY.barrel)", moveThings: "LOOSED.write(d=>{d.m={hay:0}});openBuild()",
   decorate: "enterRoom({o:{id:'cottage'}});decoOpen()",
   cheesePress: "POCKET.milk=6;GARD.write(d=>{d.g=d.g||{};d.g.tp={k:'press',x:30,y:20,t:1}});workUse({gar:'tp',x:0,y:0},GARD.d.g.tp)", loom: "POCKET.wool=6;GARD.write(d=>{d.g=d.g||{};d.g.tl={k:'loom',x:30,y:20,t:1}});workUse({gar:'tl',x:0,y:0},GARD.d.g.tl)",
   prizePumpkin: "POCKET.milk=2;GARD.write(d=>{d.g=d.g||{};d.g.tb={k:'bigpump',x:30,y:20,t:1,kg:60}});pumpUse({gar:'tb'})", weighIn: "GARD.write(d=>{d.g=d.g||{};d.g.tb={k:'bigpump',x:30,y:20,t:1,kg:60}});FEST_ACT.giant9()",

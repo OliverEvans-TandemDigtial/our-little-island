@@ -5138,7 +5138,7 @@ function screenToWorld(cx, cy) { return [camX + cx * dpr / Z, camY + cy * dpr / 
 function pickAt(wx, wy) {
   const T0 = now(); let best = null;
   for (const o of OBJ) {
-    if (o.fence || o.kind === 'deco' || o.kind === 'grass' || o.kind === 'house') continue;
+    if (o.fence || o.kind === 'deco' || o.kind === 'grass' || o.kind === 'house' || (o.act === 'loose' && !looseHit(wx, wy) && !(o.id === 'well' && P.tool === 'water'))) continue;
     const st = objState(o, T0); if (!st.present) continue; const im = IMG[st.k]; if (!im) continue;
     let w = im.width, h = im.height; let l = o.x - w / 2, tp = o.y - h;
     if (o.kind === 'tree' && st.mode === 'tree') { l = o.x - 14; w = 28; tp = o.y - h + 6; }
@@ -5254,7 +5254,7 @@ function useFront() {
   if (P.tool === 'fence') return doTask({ type: 'tile', tx, ty, fence: true });
   if (P.tool === 'path') return doTask({ type: 'tile', tx, ty, path: true });
   const o = SOLID.get(tx + ',' + ty) || firmAt(tx, ty); let tg = null; if (o && (o.kind === 'house' || o.id === 'cottage')) return tapHouse(o);
-  if (o && !o.fence && o.id !== 'cottage' && objState(o).present) tg = { type: 'obj', o };
+  if (o && !o.fence && o.id !== 'cottage' && objState(o).present && (o.act !== 'loose' || bare() || (o.id === 'well' && P.tool === 'water'))) tg = { type: 'obj', o };
   if (!tg) { const w = OBJ.find(o => !o.fence && o.solid.length === 0 && Math.floor(o.x / T) === tx && Math.floor((o.y - 2) / T) === ty && ['weed', 'flower', 'twig', 'shell'].includes(o.kind) && objState(o).present); if (w) tg = { type: 'obj', o: w }; }
   if (!tg) { const s = smartTile(); if (s) tg = { type: 'tile', tx: s[0], ty: s[1] }; }
   if (!tg && inFarm(tx, ty)) tg = { type: 'tile', tx, ty };
@@ -6812,7 +6812,7 @@ function plantStop() { PLANT = null; hint('Saplings kept in your pocket'); }
 function plantBad(x, y) {
   if (tilledHere(x, y)) return 'That soil is for crops. Plant trees on the grass'; if (!canTill(x, y)) return 'Trees need open grass';
   if (tileHasPerson(x, y)) return 'Someone is standing there';
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const o = SOLID.get((x + i) + ',' + (y + j)); if (o && !o.fence && (o.kind !== 'deco' && o.kind !== 'rock' && o.kind !== 'log')) return o.kind === 'tree' ? 'Too close to another tree. Leave a gap' : 'It needs a bit more room to grow'; }
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const o = SOLID.get((x + i) + ',' + (y + j)); if (o && !o.fence && (o.kind !== 'deco' && o.act !== 'loose' && o.kind !== 'rock' && o.kind !== 'log')) return o.kind === 'tree' ? 'Too close to another tree. Leave a gap' : 'It needs a bit more room to grow'; }
   if (Math.abs(x - DOOR_X) <= 1 && y >= DOOR_Y && y <= DOOR_Y + 2) return 'Keep the doorway clear';
   return '';
 }
@@ -8396,7 +8396,7 @@ function ballsDraw(T0) { for (const w of [P, partHere() ? PART : null]) { const 
 { const _su = socialUI; socialUI = function () { _su(); const b = $('#snowBtn'); if (b) { const h = !canBall(); if (b.hidden !== h) { b.hidden = h; const im = b.querySelector('img'); if (im && !im.getAttribute('src') && LIB['build/snow-1']) im.src = src('build/snow-1'); hudLayout(); } } }; }
 addEventListener('keydown', e => { if ((e.key === 'f' || e.key === 'F') && STARTED && !e.ctrlKey && !e.metaKey && !PLACE && !$('#modal').classList.contains('on') && !(e.target.closest && e.target.closest('input,textarea'))) { if (season() === 'winter') snowball(); } });
 
-const spotHere = () => P.seat && P.seat.o.k.startsWith('prop/picnic') ? { n: 'our picnic blanket', view: (SPOT[AREA] || SPOT.island).view, line: 'Crumbs on the blanket, and nowhere else to be.' } : SPOT[AREA] || SPOT.island;
+const spotHere = () => P.seat && P.seat.o.k.startsWith('prop/picnic') ? { n: 'our picnic blanket', view: (SPOT[AREA] || SPOT.island).view, line: 'Crumbs on the blanket, and nowhere else to be.' } : AREA === 'island' && (LOOSED.d.m || {}).bench ? { ...SPOT.island, n: 'our bench' } : SPOT[AREA] || SPOT.island;
 // ---- lost and found: now and then a villager has lost something, and it is lying about in the bay. No hurry, ever
 const openAreas = () => ['island', 'village', ...(pjDone('bridge') ? ['woods'] : []), ...(pjDone('boat') ? ['cove'] : []), ...(wrOakDone() ? ['meadow'] : []), ...(wrSlideDone() ? ['hills'] : [])].filter(a => AREAS[a] || a === AREA);
 const PLACE_N = { island: 'your island', village: 'Larkhaven', woods: 'Bramble Wood', cove: 'Lighthouse Cove', meadow: 'the Meadow Road', hills: 'Fell Hills' };
@@ -9785,5 +9785,80 @@ const SHED_PIPE = [68, 3];
 // ---- the doorstep of the shed, on another island, starts afresh
 { const _sw = subscribeWorld; subscribeWorld = function () { ghWas = null; digUp = null; for (const k in F2) { ITEMS[k][1] = F2[k].n; } return _sw(); }; }
 // ==== end of farming two ====
+// ==== loose things (Dec 27, Oliver): it is your home, so anything on the island that isn't part of a building can be moved or put away ====
+// Tap a barrel, bucket or bush with empty hands, or Build > Move things for the ones a tap already uses (bench, chest, mailbox).
+// Shared doc state/loose { m: { id: 'x_y' (left tile) | 0 (put away) } }. A missing id = where the island first had it.
+const LOOSE = { bucket: 'Apple bucket', barrel: 'Barrel', crate: 'Crate', pot1: 'Flower pot', pot2: 'Flower pot', bench: 'Bench', scarecrow: 'Scarecrow', hay: 'Hay bale', sack: 'Sack of grain', barrow: 'Wheelbarrow', can: 'Old watering can',
+  'md-hay': 'Round hay bale', 'md-trough': 'Stone trough', well: 'Well', chest: 'Shared chest', mailbox: 'Mailbox', cboard: 'Notice board', 'x-tree': 'Christmas tree', 'x-pres': 'Pile of presents', 'x-snow': 'Snowman', 'x-lamp': 'Festive lantern' };
+const LOOSE_K = { 'prop/water-butt': 'Water butt', 'prop/woodpile': 'Woodpile', 'prop/chopping-block': 'Chopping block', 'prop/stump-axe': 'Stump and axe', 'coast/old-crate': 'Old crate', 'nature/bush': 'Bush', 'nature/bush-berry': 'Berry bush', 'nature/shrub-flower': 'Flowering bush', 'tree/stump': 'Old stump', 'tree/sapling-1': 'Tiny sapling', 'tree/sapling-2': 'Tiny sapling', 'tree/sapling-3': 'Tiny sapling' };
+const LOOSE_KEEP = new Set(['well', 'chest', 'mailbox', 'cboard']); // you need these, so they move but never go away
+const LOOSED = tdoc('loose', () => ({ m: {} }), () => looseApply()), LOOSE_OUT = {}; let LSEL = null; // LSEL { step: 'pick' | 'ask' | 'move', o }
+const looseGar = o => { const q = o.gar && (GARD.d.g || {})[o.gar]; return q && GAR[q.k] && q.k !== 'bigpump' ? q : null; }; // the prize pumpkin has roots
+const looseName = o => !o || o.gv || o.fence || o.msign ? '' : o.gar ? (looseGar(o) ? GAR[looseGar(o).k].n : '') : LOOSE[o.id] || (o.kind === 'deco' || o.act === 'loose' ? LOOSE_K[o.k] : '') || '';
+const looseFoot = (o, x = o.tx, y = o.ty) => { const q = looseGar(o), [w, h] = q ? garFoot(GAR[q.k], q.d) : [o.lw || 1, 1]; return Array.from({ length: w * h }, (_, i) => [x + i % w, y - Math.floor(i / w)]); };
+function looseApply() { // put everything where the shared doc says
+  const A = islandSet(); if (!A || !A.OBJ || !A.OBJ_BY) return; const m = LOOSED.d.m || {}, freed = new Set(); let well = false, any = false;
+  const off = o => { for (const [x, y] of o.solid) if (A.SOLID.get(x + ',' + y) === o) { A.SOLID.delete(x + ',' + y); freed.add(x + ',' + y); } };
+  for (const o of A.OBJ) { if (o.lhome || o.gar || o.tx == null || !looseName(o)) continue; o.lhome = o.tx + '_' + o.ty; o.lw = o.solid.length || 1; o.lsolid = o.solid.length > 0; if (o.kind === 'deco') { o.kind = 'info'; o.act = 'loose'; o.msg = ''; } }
+  for (const o of [...A.OBJ.filter(o => o.lhome), ...Object.values(LOOSE_OUT)]) {
+    const inn = A.OBJ_BY[o.id] === o, want = o.id in m ? m[o.id] : o.lhome; if (!inn && A.OBJ_BY[o.id]) continue; // a newer copy of it is already there
+    if (!want) { if (inn && !LOOSE_KEEP.has(o.id)) { any = true; off(o); A.OBJ.splice(A.OBJ.indexOf(o), 1); delete A.OBJ_BY[o.id]; LOOSE_OUT[o.id] = o; } continue; }
+    const [x, y] = want.split('_').map(Number); if (inn && o.tx === x && o.ty === y) continue; any = true;
+    off(o); if (!inn) { A.OBJ.push(o); A.OBJ_BY[o.id] = o; delete LOOSE_OUT[o.id]; } o.x += (x - o.tx) * T; o.y += (y - o.ty) * T; o.tx = x; o.ty = y;
+    o.solid = o.lsolid ? looseFoot(o).filter(([a, b]) => !A.SOLID.has(a + ',' + b)) : []; for (const [a, b] of o.solid) { A.SOLID.set(a + ',' + b, o); freed.delete(a + ',' + b); } if (o.id === 'well') well = true;
+  }
+  if (!any) return; looseFresh(A);
+  // whatever was saved on a spot that has just come free may have loaded first and found it taken
+  for (const k of freed) { const f = k.replace(',', '_'); if (FENCES[f] && !FENCE_AT.has(k)) fenceSet(f, FENCES[f]); }
+  for (const o of A.OBJ.filter(o => o.gar && looseGar(o) && GAR[looseGar(o).k].solid && looseFoot(o).some(p => freed.has(p.join())))) { A.OBJ.splice(A.OBJ.indexOf(o), 1); delete A.OBJ_BY[o.id]; for (const [x, y] of o.solid) if (A.SOLID.get(x + ',' + y) === o) A.SOLID.delete(x + ',' + y); }
+  signApply(); groveApply(); garApply(); if (well) chanSolve();
+}
+function looseFresh(A) { A.SOLID.firm = null; for (const k of ['_bath', '_bug', '_moth', '_crit']) A.OBJ[k] = null; for (const k in FB_SPOT) delete FB_SPOT[k]; for (const k in A_PATH) delete A_PATH[k]; } // lists other parts keep of what stands where
+setInterval(() => { try { if (STARTED) { looseApply(); if (LSEL && (AREA !== 'island' || (LSEL.o && OBJ_BY[LSEL.o.id] !== LSEL.o && LOOSE_OUT[LSEL.o.id] !== LSEL.o))) looseStop(); } } catch (e) { tWarn('loose', e); } }, 1500);
+// a tap means the thing itself only with empty hands, and never when it stands in front of a crop you could pick
+const looseHit = (wx, wy) => bare() && !tileUseful(Math.floor(wx / T), Math.floor(wy / T), 'hand');
+function looseBad(o, tx, ty) { // why it can't stand with its left foot on this tile, or ''
+  const own = new Set((OBJ_BY[o.id] === o ? looseFoot(o) : []).map(p => p.join())), q = looseGar(o), ways = AREAS.island?.exits || [];
+  for (const [x, y] of looseFoot(o, tx, ty)) { const c = tileCls(x, y), k = x + ',' + y;
+    if ((!own.has(k) && !walkable(x, y)) || FENCE_AT.has(k) || chanAt(x, y)) return 'Something is in the way there';
+    if (![1, 2, 3, 5, 7].includes(c) || ferryTile(x, y) !== null) return 'It needs solid ground'; if (q && !GAR[q.k].on.includes(c)) return GAR[q.k].on.includes(1) ? 'Put it on grass or sand' : 'Put it on the grass';
+    if (tilledHere(x, y)) return 'That soil is for crops';
+    if ((Math.abs(x - DOOR_X) <= 1 && y >= DOOR_Y && y <= DOOR_Y + 2) || Object.values(FARMB).some(b => fbPos(b.id) && fbDoorTiles(b, b.tx, b.ty).some(([a, d]) => a === x && d === y))) return 'Keep the doorway clear';
+    if (ways.some(e => x >= e.x0 && x <= e.x1 && y >= e.y0 && y <= e.y1)) return 'Keep that spot clear';
+    if (tileHasPerson(x, y) || villagerAt((x + .5) * T, (y + .5) * T) || Object.values(ANIM_AT).some(p => p && !p.carry && Math.abs(p.x - (x + .5) * T) < 10 && Math.floor((p.y - 1) / T) === y)) return 'Someone is standing there';
+    if (OBJ.some(z => z !== o && !z.solid.length && ((z.gar && looseGar(z) && looseFoot(z).some(p => p.join() === k)) || (z.lhome && z.tx === x && z.ty === y)))) return 'Something is in the way there'; }
+  return ''; }
+const looseSat = o => { const s = partHere() && spotOf(PART); return !!s && s.o === o; };
+function looseStop() { LSEL = null; hint(''); looseBar(); }
+function looseAsk(o) { if (looseSat(o)) return toast('Someone is sitting there'); LSEL = { step: 'ask', o }; P.dir = dirOf(o.x - P.x, o.y - P.y); sfx('pop', .4); looseBar(); }
+function looseMove(o) { LSEL = { step: 'move', o }; hint('Tap a free spot to put it there'); looseBar(); }
+function loosePick() { if (AREA !== 'island') return toast('That goes on your own island'); closeModal(); GPLACE = null; SIGN_PLACE = false; LSEL = { step: 'pick' }; hint('Tap the thing you want to move'); looseBar(); }
+function looseWrite(o, v) { const put = d => { d.m = d.m || {}; d.m[o.id] = v; }; if (o.id !== 'well') return LOOSED.write(put); let did = false; chanChange(() => { if (!did) { did = true; LOOSED.write(put); } }); } // beds the well was feeding keep their growth
+function looseAway() { const o = LSEL && LSEL.o; if (!o || o.gar || LOOSE_KEEP.has(o.id)) return; if (looseSat(o)) return toast('Someone is sitting there'); if (P.seat && P.seat.o === o) homeStand(); looseStop(); looseWrite(o, 0); sfx('pickup'); toast(`${looseName(o)} put away. Find it again in Build`); }
+function looseTap(wx, wy) { // before every other tap: true = dealt with
+  if (!LSEL) return false; if (LSEL.step === 'ask') { looseStop(); return false; } if (AREA !== 'island') { looseStop(); return false; }
+  const tx = Math.floor(wx / T), ty = Math.floor(wy / T), [px, py] = ptile(); if (px === tx && py === ty) { looseStop(); return true; }
+  if (LSEL.step === 'pick') { let best = null; for (const o of OBJ) { const im = looseName(o) && IMG[objState(o).k]; if (im && Math.abs(wx - o.x) <= Math.max(im.width, T) / 2 && wy <= o.y + 3 && wy >= o.y - Math.max(im.height, T) && (!best || o.y > best.y)) best = o; }
+    if (best) looseAsk(best); else { const o = pickAt(wx, wy); toast(o && o.msign ? 'Pick signs up with empty hands' : 'That one can\'t be moved'); } return true; }
+  const o = LSEL.o, x = tx - Math.floor((looseFoot(o).filter(p => p[1] === o.ty).length - 1) / 2), bad = looseBad(o, x, ty); if (bad) { toast(bad); return true; } if (looseSat(o)) { toast('Someone is sitting there'); return true; }
+  if (P.seat && P.seat.o === o) homeStand(); looseStop(); marker = { x: tx, y: ty, t: now() }; sfx('dig'); toast(`${looseName(o)} put down`);
+  if (o.gar) { GARD.write(d => { const z = d.g && d.g[o.gar]; if (z) { z.x = x; z.y = ty; } }); looseFresh(islandSet()); } else looseWrite(o, x + '_' + ty); return true; }
+{ const _s = signTap; signTap = function (wx, wy) { return looseTap(wx, wy) || _s(wx, wy); }; }
+{ const _ha = homeAct; homeAct = function (o) { if (o.act !== 'loose') return _ha(o); return bare() ? looseAsk(o) : undefined; }; }
+{ const _gs = garStart; garStart = function (kind) { if (LSEL) looseStop(); return _gs(kind); }; }
+addEventListener('keydown', e => { if (e.key === 'Escape' && LSEL) looseStop(); });
+function looseBar() {
+  let el = $('#looseBar'); if (!el) { el = document.createElement('div'); el.id = 'looseBar'; el.className = 'panel'; $('#hud').appendChild(el); el.onclick = e => { const b = e.target.closest('[data-l]'); if (!b || !LSEL) return; if (b.dataset.l === 'move') return looseMove(LSEL.o); if (b.dataset.l === 'away') return looseAway(); looseStop(); }; }
+  el.hidden = !LSEL; $('#hud').classList.toggle('loosebar', !!LSEL); if (!LSEL) return hudLayout(); const { o, step } = LSEL, k = o && (LIB[o.k] ? src(o.k) : IMG[o.k].toDataURL());
+  el.innerHTML = (o ? `<img class="px" alt="" src="${k}">` : '') + `<span class="small">${step === 'pick' ? 'Tap the thing you want to move' : step === 'move' ? 'Tap a free spot' : esc(looseName(o))}</span>` + (step === 'ask' ? `<button class="btn" data-l="move">Move it</button>${o.gar || LOOSE_KEEP.has(o.id) ? '' : '<button class="btn" data-l="away">Put away</button>'}` : '') + '<button class="btn ghost" data-l="no">Cancel</button>'; hudLayout(); }
+{ const st = document.createElement('style'); st.textContent = '#looseBar{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 78px);transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:8px;padding:6px 10px;width:max-content;max-width:94vw}#looseBar[hidden]{display:none}#looseBar img{width:40px;height:40px;object-fit:contain;image-rendering:pixelated}#looseBar .btn{padding:6px 12px;min-height:40px;white-space:nowrap}#hud.loosebar #hint{visibility:hidden}@media (max-width:900px),(max-height:640px){#hud:has(#emoRow:not([hidden])) #looseBar{visibility:hidden}}'; document.head.appendChild(st); }
+{ const _dp = drawPlace; drawPlace = function (T0) { _dp(T0); if (!LSEL || !LSEL.o || AREA !== 'island') return; const o = LSEL.o, a = .5 + Math.sin(T0 / 220) * .25; // corners round the one you picked, and with a mouse, how it would stand
+    if (OBJ_BY[o.id] === o) { const im = IMG[objState(o).k]; if (im) { const x = Math.round(o.x - im.width / 2) - 2, y = Math.round(o.y - im.height) - 2, X = x + im.width + 3, Y = Math.round(o.y) + 2; ctx.globalAlpha = a; ctx.fillStyle = '#fff4dc'; for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [X, y, -1, 1], [x, Y, 1, -1], [X, Y, -1, -1]]) { ctx.fillRect(sx > 0 ? cx : cx - 4, cy, 5, 1); ctx.fillRect(cx, sy > 0 ? cy : cy - 4, 1, 5); } ctx.globalAlpha = 1; } }
+    if (LSEL.step !== 'move' || !HOVER) return; const [wx, wy] = screenToWorld(HOVER.x, HOVER.y), ty = Math.floor(wy / T), w = looseFoot(o).filter(p => p[1] === o.ty).length, x = Math.floor(wx / T) - Math.floor((w - 1) / 2), im = IMG[o.k], bad = !!looseBad(o, x, ty);
+    if (im) { ctx.globalAlpha = .55; ctx.drawImage(im, Math.round(o.x + (x - o.tx) * T - im.width / 2), Math.round(o.y + (ty - o.ty) * T - im.height)); ctx.globalAlpha = 1; } for (const [i, j] of looseFoot(o, x, ty)) { ctx.fillStyle = bad ? 'rgba(230,50,50,.4)' : 'rgba(90,230,80,.3)'; ctx.fillRect(i * T + 1, j * T + 1, T - 2, T - 2); } }; }
+{ const _ob = openBuild; openBuild = function () { if (LSEL) looseStop(); _ob(); if (openPanel !== 'build') return; const first = $('#mBody .bcards'); if (!first) return; const home = AREA === 'island', out = Object.values(LOOSE_OUT).filter(o => (LOOSED.d.m || {})[o.id] === 0);
+    const card = (at, k, n, tip) => `<button class="bcard" ${at}${home ? '' : ' disabled'}><span class="slot"><img class="px" alt="" src="${src(k)}"></span><b>${n}</b><span class="ings"><span class="ing have nb">Free</span></span><small>${tip}</small></button>`;
+    first.insertAdjacentHTML('afterend', `<h3>Around the island</h3><div class="bcards" id="looseCards">${card('data-loose="pick"', 'prop/apple-bucket', 'Move things', 'Barrels, bushes, the bench')}${out.map(o => card(`data-loose="${esc(o.id)}"`, o.k, looseName(o), 'Put away earlier')).join('')}</div>`);
+    const f = $('#mBody').onclick; $('#mBody').onclick = e => { const b = e.target.closest('[data-loose]'); if (!b) return f(e); if (b.dataset.loose === 'pick') return loosePick(); const o = LOOSE_OUT[b.dataset.loose]; if (!o) return; closeModal(); GPLACE = null; SIGN_PLACE = false; looseMove(o); }; }; }
 boot().catch(e => { console.error(e); showTitle('Something went wrong starting up: ' + (e && e.message)); });
 }
