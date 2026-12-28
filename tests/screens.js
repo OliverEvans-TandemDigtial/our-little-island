@@ -18,6 +18,7 @@ exports.SCREENS = {
   animal: "FARMD.a.tc={k:'cow',name:'Daisy',born:1,last:1,pet:0,by:'u1',fond:9};POCKET.carrot=3;animalCard('tc')",
   ageing: "GARD.write(d=>{d.g=d.g||{};d.g.ta={k:'ager',x:30,y:20,t:1,j:{n:2,q:2,k:'fcheese',o:'aged-fcheese',at:now()-4*DAY,by:'u1',due:now()}}});workUse({gar:'ta',x:0,y:0},GARD.d.g.ta)",
   dogWalk: "delete PETS.dog;petAdopt('dog');PETS.dog=PETS.dog||{name:'Conker',t:1,hearts:2,day:{}};petWalk('dog');petCard('dog')", shopOpen: "OSD=osNorm({slots:[{k:'apple',n:8}],t0:now()});soStart();openOurShop()",
+  balloon: "HOUR_TEST=13;rareShow('balloon');rareApply();balTalk()", pedlar: "HOUR_TEST=13;rareShow('pedlar');for(const d of pedDeals(RARED.d.cur))POCKET[d.ask==='anyfish'?'herring':d.ask]=9;pedTalk()", fiddler: "HOUR_TEST=17;rareShow('fiddler');fennTalk()", // rare visitors
 };
 for (const v of ['mabel', 'bram', 'theo', 'june', 'hal', 'winnie', 'ned', 'ada', 'rowan', 'agnes', 'silas']) exports.SCREENS['talk-' + v] = `{const v=VBY['${v}'];v.here=true;if(v.x==null){v.x=P.x+10;v.y=P.y}talkTo(v)}`;
 // the farm machines: what goes in each one
