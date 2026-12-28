@@ -1908,7 +1908,7 @@ function drawVillager(v, T0) {
     charShadow(ctx, X, Y + 1, Math.round(14 - 4 * k) + wide, k < .5 ? 5 : 3, .27 - .1 * k); charShadow(ctx, X, Y + 1, Math.round(9 - 3 * k) + (wide >> 1), k < .5 ? 3 : 2, .2 - .07 * k);
     ctx.drawImage(sh.im, f * sh.w, v.dir * sh.h, sh.w, sh.h, X - (sh.w >> 1), Y - sh.h + 2 - hop, sh.w, sh.h);
   }
-  vExtras(v, X, Y, T0); if (vThinking(v)) return thinkMark(X, Y, T0); if (vBubbleHid(v)) return;
+  vExtras(v, X, Y, T0); if (STO) return; if (vThinking(v)) return thinkMark(X, Y, T0); if (vBubbleHid(v) || storyMark(v, X, Y, T0)) return;
   if (AREA === 'village' && vAskOpen(v) && !(VTALK && VTALK.v === v)) askMark(X, Y, T0); else if (!vTalkedToday(v) && !(VTALK && VTALK.v === v) && !bubbleAt('chat', X + 1, Y - 35 + Math.round(Math.sin(T0 / 300)))) { // little speech bubble: hasn't chatted with you today
     const by = Y - 45 + Math.round(Math.sin(T0 / 300)), bx = X - 4; ctx.fillStyle = '#5a3020'; ctx.fillRect(bx - 1, by - 1, 11, 8); ctx.fillRect(bx + 1, by + 7, 2, 2);
     ctx.fillStyle = '#fff4dc'; ctx.fillRect(bx, by, 9, 6); ctx.fillRect(bx + 1, by + 6, 1, 1); ctx.fillStyle = '#5a3020'; for (let i = 0; i < 3; i++) ctx.fillRect(bx + 2 + i * 2, by + 3, 1, 1);
@@ -1922,7 +1922,7 @@ function villagerInFront() { const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][P.dir]
 // ---- conversation
 const HEART_WORDS = ['strangers', 'acquaintances', 'getting friendly', 'friends', 'good friends', 'close friends'];
 function islandNews() {
-  const verbs = { produce: 'collected eggs, milk or wool', animal: 'welcomed a new farm animal', water: 'watered crops', plant: 'planted', harvest: 'harvested', till: 'dug the farm soil', chop: 'chopped trees', mine: 'broke rocks', weed: 'pulled weeds', fence: 'built fences', buy: 'bought things at the market', gift: 'gave a villager a gift', letter: 'wrote a letter to their partner', stock: 'put produce out on the stall', collect: 'emptied the stall\'s coin tin', project: 'paid for an island project', chest: 'filled the shared chest', apple: 'picked apples', clear: 'cleared wilted plants', fish: 'went fishing', craft: 'made things', pot: 'emptied the crab pots' };
+  const verbs = { produce: 'collected eggs, milk or wool', animal: 'welcomed a new farm animal', water: 'watered crops', plant: 'planted', harvest: 'harvested', till: 'dug the farm soil', chop: 'chopped trees', mine: 'broke rocks', weed: 'pulled weeds', fence: 'built fences', buy: 'bought things at the market', gift: 'gave a villager a gift', letter: 'wrote a letter to their partner', stock: 'put produce out on the stall', collect: 'emptied the stall\'s coin tin', project: 'paid for an island project', chest: 'filled the shared chest', apple: 'picked apples', clear: 'cleared wilted plants', fish: 'went fishing', craft: 'made things', pot: 'emptied the crab pots', story: 'listened to a villager\'s story' };
   return LOG.slice(-6).map(e => `${nameOf(e.by)} ${verbs[e.k] || e.k}${e.k === 'plant' || e.k === 'harvest' ? ' ' + (e.crop || 'crops') : ''} (${ago(e.t)})`).join('; ') || 'nothing much yet';
 }
 function vPrompt(v) {
@@ -1934,7 +1934,7 @@ Setting: a cozy, timeless countryside game with no danger. You live in Larkhaven
 Now: ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${season(d)}.${AREA === 'island' && visitor() && visitor()[0] === v.id ? ` Right now you are on the couple's island: you ${visitor()[2]}.` : ''} ${PART ? part + ' is on the island too right now.' : ''}
 You are talking to ${ME.name}. Friendship with ${ME.name}: ${he} of 5 hearts (${HEART_WORDS[he]}). Friendship with ${part}: ${vHearts(v, partnerUid())} of 5 hearts.
 What you remember of past chats with them both (oldest first):
-${mem}
+${mem}${storyFacts(v)}
 Recently on the island: ${islandNews()}.
 ${shopNews()}${askPrompt(v)}
 Write only ${v.name}'s next spoken line: 1 to 3 short sentences, at most 40 words, warm and in character, ${window.ISL_I18N && ISL_I18N.lang === 'it' ? 'in natural everyday Italian ("tu" for one person, "voi" for the couple; keep names and places as they are; past chats above may be in English or Italian)' : 'British English (past chats above may be in Italian)'}, plain text. No emojis, no stage directions, no quotation marks, no name prefix. Never mention being an AI or a game, whatever you are asked. You can't hand over things or coins or change anything on the island by talking, so never promise to. Keep it gentle and fine for everyone. Be more familiar the more hearts you have. Now and then mention your own life, the village or the other villagers, or pick up on something you remember.`;
@@ -1974,7 +1974,7 @@ function thinkMark(X, Y, T0) { // over the head of a villager who is thinking wh
 }
 function pickLine(v, c) {
   const n = c.log.filter(m => m.who === 'v').length;
-  if (n <= 1) { const he = vHearts(v); const hi = ['Oh, hello. ', 'Hello again, ' + ME.name + '. ', 'There you are, ' + ME.name + '! ', 'My favourite islander! '][Math.min(3, he)]; return hi + v.lines[(dayKey() + v.seed) % v.lines.length]; }
+  if (n <= 1) { const he = vHearts(v); const hi = ['Oh, hello. ', 'Hello again, ' + ME.name + '. ', 'There you are, ' + ME.name + '! ', 'My favourite islander! '][Math.min(3, he)]; return hi + (storySay(v) || v.lines[(dayKey() + v.seed) % v.lines.length]); }
   return ['Ha, is that so? Well I never.', 'You do make me smile.', 'I\'ll remember that.', 'Right, I\'d best get on. Lovely chatting.'][Math.min(3, c.replies)];
 }
 function talkTo(v) {
@@ -2021,7 +2021,7 @@ function vSave(v, fn) { // read-modify-write of the villager's shared doc
   return W(path, async () => { const ref = db.doc(path), s = await ref.get(), d = s.exists ? s.data() : {}; const r = { pts: { ...(d.pts || {}) }, day: { ...(d.day || {}) }, rep: { ...(d.rep || {}) }, gift: { ...(d.gift || {}) }, gd: { ...(d.gd || {}) }, mem: [...(d.mem || [])] }; fn(r); await ref.set(r); });
 }
 function villagersHtml() {
-  return `<div class="vlist">${VILLAGERS.map(v => `<div class="vrow"><img class="px" alt="" src="${vPortrait(v)}"><div><b>${esc(v.name)}</b> <span class="small">${esc(v.role)}</span><div class="hearts">${heartsHtml(vHearts(v))}</div></div></div>`).join('')}</div><p class="small">Villagers are out and about from 8:00 to 19:00 (Silas rows over from the lighthouse 10:00 to 17:00). Chat once a day to grow friendship; each new heart brings a gift.</p>`;
+  return `<div class="vlist">${VILLAGERS.map(v => `<div class="vrow"><img class="px" alt="" src="${vPortrait(v)}"><div><b>${esc(v.name)}</b> <span class="small">${esc(v.role)}</span><div class="hearts">${heartsHtml(vHearts(v))}</div></div></div>`).join('')}</div><p class="small">Villagers are out and about from 8:00 to 19:00 (Silas rows over from the lighthouse 10:00 to 17:00). Chat once a day to grow friendship; each new heart brings a gift.</p><p><button class="btn" onclick="openStories()">Read our village stories</button></p>`;
 }
 
 // ============================================================ shop (phase 2: the couple's honesty-box farm stall)
@@ -7403,7 +7403,7 @@ function homeWho(oid) { const L = HOME_OF[oid]; return L && VBY[L.length > 1 ? L
   if (rp && rpState(rp) !== 'done') { P.dir = 3; P.path = null; DSEQ = null; if (rpState(rp) === 'todo') sfx('knock', .8); return openRepair(rp); }
   const L = HOME_OF[o.id]; if (L) { const best = L.map(i => VBY[i]).sort((a, b) => vHearts(b) - vHearts(a))[0], he = Math.max(vHearts(best), vHearts(best, partnerUid())); if (he < VISIT_HEARTS) return stop(`${L.map(i => VBY[i].name).join(' and ')} will ask you in once you're better friends (${VISIT_HEARTS} hearts, you have ${he})`); }
   return _da(); }; }
-{ const _uv = updateVillagers; updateVillagers = function (dt) { const S = isRoom() && SHOP8[AREA.slice(3)], id = AREA.slice(3); if (S && HOME_OF[id]) { const v = homeWho(id), h = gameNow().getHours(), out = ['winnie', 'theo'].includes(v.id) && h >= 9 && h < 17; S.keeper = out ? null : v.id; }
+{ const _uv = updateVillagers; updateVillagers = function (dt) { const S = isRoom() && SHOP8[AREA.slice(3)], id = AREA.slice(3); if (S && HOME_OF[id]) { const v = homeWho(id), h = gameNow().getHours(), out = ['winnie', 'theo', 'june'].includes(v.id) && h >= 9 && h < 17; S.keeper = out ? null : v.id; }
   if (S && !S.keeper) { for (const v of VILLAGERS) v.here = false; if (ROOM_KEEPER) { ROOM_KEEPER.v.here = false; ROOM_KEEPER.v.x = null; ROOM_KEEPER = null; } if (id === 'lk-shopfront') osCustomer(); return; } return _uv(dt); }; }
 // ---- up and down the lighthouse
 function roomHop(oid, out, px, py, dir) { travelling = true; $('#fade')?.classList.add('on'); sfx('step-wood'); setTimeout(() => { if (P.seat) P.seat = null; buildInterior(oid, out); useArea('in-' + oid); isleSet('isl-area', 'in-' + (oid === 'lh-top' ? 'cv-lighthouse' : oid)); isleSet('isl-room-out', 'cove');
@@ -9860,5 +9860,135 @@ function looseBar() {
     const card = (at, k, n, tip) => `<button class="bcard" ${at}${home ? '' : ' disabled'}><span class="slot"><img class="px" alt="" src="${src(k)}"></span><b>${n}</b><span class="ings"><span class="ing have nb">Free</span></span><small>${tip}</small></button>`;
     first.insertAdjacentHTML('afterend', `<h3>Around the island</h3><div class="bcards" id="looseCards">${card('data-loose="pick"', 'prop/apple-bucket', 'Move things', 'Barrels, bushes, the bench')}${out.map(o => card(`data-loose="${esc(o.id)}"`, o.k, looseName(o), 'Put away earlier')).join('')}</div>`);
     const f = $('#mBody').onclick; $('#mBody').onclick = e => { const b = e.target.closest('[data-loose]'); if (!b) return f(e); if (b.dataset.loose === 'pick') return loosePick(); const o = LOOSE_OUT[b.dataset.loose]; if (!o) return; closeModal(); GPLACE = null; SIGN_PLACE = false; looseMove(o); }; }; }
+// ==== village stories (Dec 28, Oliver): friendship opens little scenes, and the villagers have lives with each other ====
+// The words, in both languages, are in stories.js (it says how a line is written). Here: when a scene is ready, how it is played, who meets whom.
+// Shared doc state/stories { s: { id: { t: first told, by: { uid: t }, c: first answer } } }. A chapter counts as told when either of you has heard it;
+// the other one still gets the heart and can catch up. At most STORY_DAY new scenes a day for the two of you, so they last.
+const { ARCS: SARCS, SCENES: SCNS, TALKS: STALKS, SAY: SSAY } = window.ISL_STORY || { ARCS: {}, SCENES: [], TALKS: [], SAY: [] }, SCBY = Object.fromEntries(SCNS.map(s => [s.id, s])), STORY_DAY = 2;
+const STOD = tdoc('stories', () => ({ s: {} }), () => { STORYC.t = 0; storyHomes(); });
+let STO = null; const STORYC = { t: 0, m: {} };
+const stoOf = id => (STOD.d.s || {})[id], stoMine = id => !!((stoOf(id) || {}).by || {})[ME.uid], arcOf = k => SCNS.filter(s => s.arc === k).sort((a, b) => a.n - b.n);
+const arcAt = k => arcOf(k).reduce((n, s) => stoOf(s.id) ? s.n : n, 0); // chapters told so far
+const stoPrev = s => s.arc ? arcOf(s.arc)[s.n - 2] : s.h > 2 ? SCNS.find(q => !q.arc && q.v === s.v && q.h < s.h) : null;
+const stoToday = t => Object.values(STOD.d.s || {}).filter(q => q && mDay(q.t) === mDay(t)).length;
+function stoWait(s, t = now()) { // '' = ready for you, or what it is waiting for
+  if (stoMine(s.id)) return 'told'; const p = stoPrev(s); if (p && !stoMine(p.id)) return 'before'; if (stoOf(s.id)) return '';
+  if (heartsBest(s.v) < s.h) return 'hearts'; if (p && t - stoOf(p.id).t < (s.w || 1) * DAY) return 'days'; return stoToday(t) >= STORY_DAY ? 'enough' : ''; }
+function storyFor(v) { // the scene this villager has for you now
+  if (!STARTED || !STOD.got || !SHOP_IN) return null; const t = now(); if (t - STORYC.t > 1000) { STORYC.t = t; STORYC.m = {}; for (const s of SCNS) if (!STORYC.m[s.v] && !stoWait(s, t)) STORYC.m[s.v] = s; }
+  const s = STORYC.m[v.id]; return s && (AREA === 'village' || !s.at) ? s : null; }
+// ---- the heart over the head of somebody with something to tell
+let HEARTB = null;
+function heartBubble() { if (HEARTB) return HEARTB; const b = IMG['bub/chat'], h = IMG['icon/status-heart']; if (!b || !h) return null; const c = mk(b.width, b.height), g = c.getContext('2d'); g.drawImage(b, 0, 0); const D = g.getImageData(0, 0, b.width, b.height), d = D.data, n = {}; let best = '', w = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] + d[i + 1] + d[i + 2] > 600) { const k = d[i] + ',' + d[i + 1] + ',' + d[i + 2]; if ((n[k] = (n[k] || 0) + 1) > w) { w = n[k]; best = k; } }
+  const x0 = Math.round(b.width / 2 - 5), y0 = Math.round(b.height / 2 - 5); g.fillStyle = `rgb(${best})`; g.fillRect(x0 - 1, y0, 12, 7); g.imageSmoothingEnabled = false; const k = Math.min(1, 9 / Math.max(h.width, h.height)), W = Math.round(h.width * k), H = Math.round(h.height * k); g.drawImage(h, Math.round((b.width - W) / 2), y0 + Math.round((7 - H) / 2), W, H); return HEARTB = c; }
+function storyMark(v, X, Y, T0) { if (STO || !storyFor(v) || VTALK && VTALK.v === v) return false; const c = heartBubble(); if (!c) return false; const p = 1 + Math.max(0, Math.sin(T0 / 240)); ctx.drawImage(c, Math.round(X + 1 - c.width / 2), Math.round(Y - 34 - c.height + c.height - 1 - p) - c.height + 1); return true; }
+let stoTold = {};
+setInterval(() => { try { if (!STARTED || AREA !== 'village' || STO || openPanel || travelling) return; for (const v of VILLAGERS) { const s = v.here && storyFor(v); if (s && !stoTold[s.id]) { stoTold[s.id] = 1; toast(`${v.name} has something to tell you`); break; } } } catch (e) { tWarn('stories', e); } }, 5000);
+{ const _tt = talkTo; talkTo = function (v) { if (STO) return; const s = v.here && !DSEQ && !travelling && storyFor(v); return s ? storyStart(s.id) : _tt(v); }; }
+// ---- playing a scene. In the village it moves to its own spot; anywhere else it happens where you stand. Read again: the words only.
+const stoStand = (x, y, used) => { for (let r = 0; r < 7; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const k = (x + dx) + ',' + (y + dy); if (!used.has(k) && walkable(x + dx, y + dy)) { used.add(k); return [(x + dx + .5) * T, (y + dy + .5) * T]; } } return [(x + .5) * T, (y + .5) * T]; };
+const STO_ROW = [[-1, 0], [1, 0], [-3, 1], [3, 1], [-4, 0], [4, 0]], STO_BIG = [[-1, 0], [1, 0], [0, -1], [-3, 1], [3, 1], [-4, 2], [4, 2], [-5, 1], [5, 1], [-6, 2], [6, 2]];
+function storyStart(id, o = {}) {
+  const sc = SCBY[id], v = sc && VBY[sc.v]; if (!sc || STO || ARRIVE || FERRY.ride) return; if ($('#modal').classList.contains('on')) closeModal();
+  STO = { id, sc, q: [...sc.L], c: null, t: now(), again: !!o.again, cast: {}, props: [], ready: false }; keys.clear(); holdWalk = null; P.path = null; P.tasks = []; P.moving = false; marker = null; for (const s of SAYS) s.ms = 0;
+  document.body.classList.add('cine'); const d = document.createElement('div'); d.id = 'sto'; if (o.again) d.className = 'again';
+  d.innerHTML = `<div class="cbar"></div><div class="cbar b" aria-live="polite"><img class="px" id="stoPic" alt=""><div><b id="stoWho"></b><p id="stoTxt"></p><div id="stoAsk"></div></div><i>&#9662;</i></div><button class="btn ghost" id="stoSkip">${o.again ? 'Close the story' : 'Skip'}</button>`; document.body.appendChild(d);
+  d.onclick = () => storyNext(); $('#stoSkip').onclick = e => { e.stopPropagation(); storyEnd(); }; storyCard(v, sc.t[0], sc.arc ? `Chapter ${sc.n} of ${arcOf(sc.arc).length}` : ''); const S = STO;
+  if (o.again) { S.ready = true; return; }
+  jobEv('talk', v.id); if (P.seat) homeStand();
+  if (!o.join) { liveAct('sc', { s: id }); lastPres = ''; presT = 0; sendPresence(); }
+  if (!sc.at) { P.dir = dirOf(v.x - P.x, v.y - P.y); S.cast[v.id] = { x: v.x, y: v.y, dir: dirOf(P.x - v.x, P.y - v.y) }; const tx = Math.floor(v.x / T), ty = Math.floor(v.y / T), used = new Set([tx + ',' + ty]), p = isRoom() ? [P.x, P.y] : stoStand(tx + (ME.uid < partnerUid() ? -1 : 1), ty + 2, used); // a step back, so nobody stands in front of them
+    storyStage(p[0], p[1], v.x, v.y + 6); if (!isRoom()) P.dir = S.dir = dirOf(v.x - p[0], v.y - p[1]); return; }
+  travelling = true; $('#fade')?.classList.add('on');
+  setTimeout(() => { if (STO !== S) return; const [cx, cy] = sc.at, used = new Set(), who = [sc.v, ...(sc.with || [])], late = sc.L.filter(l => l[3] && l[3].in).map(l => l[0]), first = !ME.uid || partnerUid() === '-' || ME.uid < partnerUid();
+    if (sc.big) who.splice(0, 3, 'theo', 'june', 'winnie'); who.forEach((k, i) => { const [dx, dy] = (sc.big ? STO_BIG : STO_ROW)[i] || [i, 1], [x, y] = stoStand(cx + dx, cy + dy, used), a = S.cast[k] = { x, y, dir: 0 }; if (late.includes(k)) { a.to = [x, y]; const f = stoStand(cx + 9, cy + dy, used); a.x = f[0]; a.y = f[1]; a.off = true; } });
+    const p = stoStand(cx + (first ? -1 : 1), cy + 3, used), q = [(cx + .5) * T, (cy + .5) * T]; if (sc.big) S.props.push(['prop/rose-arch', q[0], q[1] - T - 4], ['fest/garland', q[0] - 5 * T, q[1] - T], ['fest/garland', q[0] + 5 * T, q[1] - T]); P.dir = 3; P.x = p[0]; P.y = p[1]; storyStage(p[0], p[1], q[0], q[1] - 2); setTimeout(() => { $('#fade')?.classList.remove('on'); travelling = false; }, 120); }, 380);
+}
+function storyStage(px, py, x, y) { const S = STO; S.px = px; S.py = py; S.dir = P.dir; CAMO = { x, y: y + VH * .12, tx: x, ty: y + VH * .12 }; S.ready = true; lastPres = ''; sendPresence(); }
+function storyCard(v, text, who) { const im = $('#stoPic'), x = $('#stoTxt'); if (!x) return; im.style.visibility = v ? '' : 'hidden'; if (v) im.src = vPortrait(v); $('#stoWho').textContent = who == null ? v ? v.name : '' : who; x.textContent = text; x.className = v ? '' : 'told'; x.style.animation = 'none'; void x.offsetWidth; x.style.animation = ''; $('#stoAsk').innerHTML = ''; $('#sto').classList.remove('ask'); }
+const stoIf = l => { const f = l[3] && l[3].if; if (!f) return true; const q = stoOf(f[0]); return ((q && q.c) || 0) === f[1]; };
+function storyNext() {
+  const S = STO; if (!S || !S.ready || S.ask || now() - S.t < 350) return; S.t = now(); let l = S.q.shift(); while (l && !l.q && !stoIf(l)) l = S.q.shift(); if (!l) return storyEnd();
+  if (l.q) { S.ask = l; $('#sto').classList.add('ask'); $('#stoWho').textContent = 'What do you say?'; $('#stoPic').style.visibility = 'hidden'; $('#stoTxt').textContent = ''; $('#stoAsk').innerHTML = l.q.map((q, i) => `<button class="btn" data-sa="${i}">${esc(q[0])}</button>`).join(''); sfx('pop', .4);
+    for (const b of document.querySelectorAll('[data-sa]')) b.onclick = e => { e.stopPropagation(); const i = +b.dataset.sa; S.c = i; S.ask = null; S.t = 0; S.q.unshift(...l.a[i]); sfx('pickup', .6); storyNext(); }; return; }
+  const [who, text, , o = {}] = l, v = who && VBY[who], a = S.cast[who]; storyCard(v, text); sfx('page', .5); if (S.again) return;
+  if (o.in && a) { a.off = false; a.path = bfs(Math.floor(a.x / T), Math.floor(a.y / T), [[Math.floor(a.to[0] / T), Math.floor(a.to[1] / T)]]) || [a.to.map(q => q / T | 0)]; }
+  if (v && o.em) { v.em = { k: o.em, t: now() }; }
+  for (const k in S.cast) { const b = S.cast[k]; if (k === who) { const z = o.to && S.cast[o.to]; b.dir = z ? dirOf(z.x - b.x, z.y - b.y) : S.sc.at ? 0 : dirOf(P.x - b.x, P.y - b.y); } else if (a && !(S.sc.big && k === 'winnie')) b.dir = o.to === k || Math.abs(a.x - b.x) > 8 ? dirOf((a.to || [a.x])[0] - b.x, (a.to || [0, a.y])[1] - b.y) : 0; }
+  if (o.away) for (const k in S.cast) { const b = S.cast[k], f = stoStand(S.sc.at[0] - 8, S.sc.at[1] + 1, new Set()); b.path = bfs(Math.floor(b.x / T), Math.floor(b.y / T), [[f[0] / T | 0, f[1] / T | 0]]); }
+  if (o.spin && S.cast[S.sc.v]) S.cast[S.sc.v].spin = now() + 2600; if (o.fx) storyFx(o.fx, who);
+}
+function storyFx(k, who) { const S = STO, L = Object.values(S.cast), bit = (x, y, cs, vy) => particles.push({ x, y, vx: (Math.random() - .5) * 22, vy, t: now(), c: cs[Math.floor(Math.random() * cs.length)] }), hearts = () => { sfx('hug', .6); for (const a of L.slice(0, 2)) for (let i = 0; i < 7; i++) bit(a.x + (Math.random() - .5) * 14, a.y - 22 - Math.random() * 8, ['#e0607a', '#f4a0b0'], -14 - Math.random() * 12); };
+  const petals = n => { for (let j = 0; j < n; j++) setTimeout(() => { if (STO !== S) return; for (let i = 0; i < 9; i++) bit(CAMO.x + (Math.random() - .5) * 150, CAMO.y - VH * .13 - 66 + Math.random() * 40, ['#f4a0b0', '#fff4dc', '#e0607a', '#f6d0d8'], 22 + Math.random() * 20); }, j * 420); };
+  if (k === 'hearts') hearts(); if (k === 'petals') { petals(S.sc.big ? 12 : 4); hearts(); } if (k === 'party') { festTune(); petals(12); } if (k === 'song') { festTune(); for (const q in S.cast) VBY[q].em = { k: 'note', t: now() + Math.random() * 500 }; } if (k === 'hammer') { sfx('hammer'); S.props.push(['shop/bench-navy', (S.sc.at[0] + 3.5) * T, (S.sc.at[1] + 1) * T - 1]); }
+  if (k === 'dance') { festTune(); for (const a of L.slice(0, 2)) a.dance = now() + 5200; } }
+function storyEnd() {
+  const S = STO; if (!S) return; STO = null; CAMO = null; document.body.classList.remove('cine'); const d = $('#sto'); if (d) d.remove(); if (travelling && !S.ready) { travelling = false; $('#fade')?.classList.remove('on'); }
+  if (S.again) return openStories(); P.x = S.px || P.x; P.y = S.py || P.y; const sc = S.sc, v = VBY[sc.v], seen = stoMine(sc.id); for (const k in S.cast) { const a = S.cast[k], w = VBY[k]; if (a.off) { w.x = null; w.here = false; } w.hold = now() + 1500; w.faceT = 0; }
+  lastPres = ''; sendPresence(); if (seen) return;
+  STOD.write(q => { q.s = q.s || {}; const z = q.s[sc.id] = q.s[sc.id] || { t: now(), by: {} }; z.by = z.by || {}; z.by[ME.uid] = now(); if (S.c != null && z.c == null) z.c = S.c; }); logEv('story');
+  vSave(v, r => { r.pts[ME.uid] = (r.pts[ME.uid] || 0) + 30; }).then(() => checkHeart(v, null)); cheer({ pic: vPortrait(v), title: sc.t[0], sub: 'Kept in Menu, People, Village stories' }); storyBench();
+}
+addEventListener('keydown', e => { if (!STO || e.key === 'Tab') return; const go = e.key === ' ' || e.key === 'Enter'; if (go && e.target.closest('button')) { e.stopImmediatePropagation(); return; } e.preventDefault(); e.stopImmediatePropagation(); if (e.key === 'Escape') return storyEnd(); if (go && !e.repeat) storyNext(); }, true);
+// where everybody stands while it plays
+{ const _uv = updateVillagers; updateVillagers = function (dt) { _uv(dt); const S = STO; if (!S || S.again || !S.ready) return; { const k = Math.min(1, dt * 7); P.x += (S.px - P.x) * k; P.y += (S.py - P.y) * k; } P.path = null; P.tasks = []; P.moving = false; P.dir = S.dir; const T0 = now();
+    if (S.sc.at) for (const v of VILLAGERS) if (!S.cast[v.id] && v.here && Math.hypot(v.x - (S.sc.at[0] + .5) * T, v.y - (S.sc.at[1] + 1.5) * T) < (S.sc.big ? 140 : 92)) v.here = false;
+    for (const k in S.cast) { const v = VBY[k], a = S.cast[k]; if (a.off) { v.here = false; continue; } let go = false;
+      if (a.path && a.path.length) { const gx = (a.path[0][0] + .5) * T, gy = (a.path[0][1] + .5) * T, dx = gx - a.x, dy = gy - a.y, l = Math.hypot(dx, dy), st = 62 * dt; if (l <= st) { a.x = gx; a.y = gy; a.path.shift(); if (!a.path.length) a.dir = dirOf(P.x - a.x, P.y - a.y); } else { a.x += dx / l * st; a.y += dy / l * st; a.dir = dirOf(dx, dy); } go = true; }
+      const turn = T0 < (a.spin || 0) || T0 < (a.dance || 0), w = a.dance && T0 < a.dance ? T0 / 420 + (k === S.sc.v ? 0 : Math.PI) : 0; a.an = (a.an || 0) + dt; v.here = true; v.home = false; v.x = a.x + (w ? Math.cos(w) * 5 : 0); v.y = a.y + (w ? Math.sin(w) * 4 : 0); v.dir = turn ? [0, 1, 3, 2][Math.floor(T0 / 330 + (k === S.sc.v ? 0 : 2)) % 4] : a.dir; v.moving = go || turn; if (v.moving) v.anim = a.an; } }; }
+{ const _fx = roomFX; roomFX = function (dl, T0) { _fx(dl, T0); if (STO) for (const [k, x, y] of STO.props) { const im = IMG[k]; if (im) dl.push({ y, f: () => ctx.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height + 1)) }); } }; }
+// your partner, standing by and up to date with it, watches along on their own screen
+{ const _lp = livePlay; livePlay = function (e) { if (e.k !== 'sc') return _lp(e); const s = SCBY[e.s]; if (!s || e.a !== AREA || !partHere() || STO || VTALK || openPanel || travelling || DSEQ || !VBY[s.v].here || Math.hypot(PART.x - P.x, PART.y - P.y) > 150) return; const p = stoPrev(s); if (stoMine(s.id) || !p || stoMine(p.id)) storyStart(s.id, { join: true }); }; }
+{ const st = document.createElement('style'); st.textContent = `#sto{position:fixed;inset:0;z-index:15;cursor:pointer}#sto.again{background:rgba(20,12,16,.72)}#sto .cbar{position:absolute;left:0;right:0;top:0;height:max(18px,env(safe-area-inset-top));background:#140c10;animation:cbt .5s ease-out}
+#sto .cbar.b{top:auto;bottom:0;height:auto;display:flex;gap:14px;align-items:center;justify-content:center;padding:10px max(18px,var(--ex,18px)) calc(12px + env(safe-area-inset-bottom));color:#fff4dc;animation:cbb .5s ease-out;min-height:92px}#stoPic{width:64px;height:64px;object-fit:contain;flex:none}#sto .cbar.b>div{max-width:600px;flex:1}
+#stoWho{color:#ffd88a}#stoTxt{margin:2px 0 0;font-size:17px;line-height:1.3;min-height:44px;animation:cin .5s}#stoTxt.told{color:#e8cfa8}#sto .cbar i{font-style:normal;color:#ffd88a;animation:arb .9s infinite alternate}#sto.ask .cbar i,#sto.ask #stoTxt,#sto.ask #stoPic{display:none}#sto.ask{cursor:default}
+#stoAsk{display:flex;gap:10px;flex-wrap:wrap}#sto.ask #stoAsk{margin-top:8px}#stoAsk .btn{min-height:44px}#stoSkip{position:absolute;top:max(var(--ey),env(safe-area-inset-top));right:max(var(--ex),env(safe-area-inset-right));z-index:2}
+.stL{list-style:none;margin:0 0 12px;padding:0}.stL li{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:2px dotted #d9b27c}.stL li>div{flex:1;min-width:0}.stL small{display:block;color:#8a5a3a}.stH{display:flex;gap:4px;align-items:center;margin:12px 0 0}.stH img{width:40px;height:40px;object-fit:contain}.stH h3{margin:0 0 0 6px}`; document.head.appendChild(st); }
+{ const _t = toast; toast = function (m) { if (STO && !STO.again) return void setTimeout(() => toast(m), 2500); return _t(m); }; } // nothing pops up over a scene
+// ---- reading them again: Menu > People > Village stories
+function openStories() {
+  const row = s => `<li><div><b>${esc(s.t[0])}</b><small>${s.arc ? `Chapter ${s.n} of ${arcOf(s.arc).length}` : esc(VBY[s.v].name)}</small></div><button class="btn ghost" data-sto="${s.id}">Read again</button></li>`, pic = k => `<img class="px" alt="" src="${vPortrait(VBY[k])}">`;
+  const next = s => { const w = stoWait(s), n = VBY[s.v].name; return w === '' ? `${n} has something to tell you. Look for the heart in Larkhaven.` : w === 'hearts' ? s.h === 1 ? `Next: get to know ${n} better.` : `Next: get to ${s.h} hearts with ${n}.` : w === 'enough' ? 'They have told you enough for one day. Come back tomorrow.' : 'Next: give it a day or two.'; };
+  let out = ''; for (const k in SARCS) { const L = arcOf(k), seen = L.filter(s => stoMine(s.id)), nx = L.find(s => !stoMine(s.id)); if (!seen.length && stoWait(L[0])) continue; out += `<div class="stH">${SARCS[k].who.map(pic).join('')}<h3>${esc(SARCS[k].t[0])}</h3></div><ul class="stL">${seen.map(row).join('')}</ul><p class="small">${esc(nx ? next(nx) : 'The end. For now.')}</p>`; }
+  const own = SCNS.filter(s => !s.arc), mine = own.filter(s => stoMine(s.id)), more = own.filter(s => !stoWait(s)); if (mine.length || more.length) out += `<h3>Their own stories</h3><ul class="stL">${mine.map(row).join('')}</ul>${more.map(s => `<p class="small">${esc(next(s))}</p>`).join('')}`;
+  modal('Village stories', `<p>The people of Larkhaven have lives of their own. When someone shows a heart over their head, they have something to tell you.</p>${out || '<p class="empty">Nothing yet. Make friends in Larkhaven and they will start to tell you things.</p>'}`, 'stories');
+  $('#mBody').onclick = e => { const b = e.target.closest('[data-sto]'); if (b) storyStart(b.dataset.sto, { again: true }); };
+}
+window.openStories = () => openStories();
+// ---- what they remember of it when you chat, and what they say about it in passing
+function storyFacts(v) {
+  const out = [], told = SCNS.filter(s => stoOf(s.id) && (!s.arc || s.n === arcAt(s.arc))).sort((a, b) => stoOf(b.id).t - stoOf(a.id).t);
+  for (const s of told) { const q = s.L.find(l => l.q), c = stoOf(s.id).c, said = q && c != null && q.q[c] ? ` They said to you: "${q.q[c][0]}".` : '';
+    if (s.v === v.id) out.push(`${s.f}${said}`); else if ((s.with || []).includes(v.id)) out.push(`${s.all || `You were there for this, told from ${VBY[s.v].name}'s side ("you" means ${VBY[s.v].name}): ${s.f}`}`); else if (s.all) out.push(s.all); }
+  return out.length ? `\nYour life lately, newest first (true, never contradict it; bring it up only if it fits, and keep other people's secrets):\n${out.slice(0, 7).map(s => '- ' + s).join('\n')}` : ''; }
+function storySay(v) { const L = SSAY.filter(([w, a, lo, hi]) => { const n = w === v.id ? arcAt(a) : 0; return n && n >= lo && n <= hi; }); return L.length && (dayKey() + v.seed) % 3 ? L[dayKey() % L.length][4] : ''; }
+// ---- what a story leaves behind: a bench on the square, and June's things in Theo's cottage
+OUTSEAT['shop/bench-navy'] = OUTSEAT['shop/bench-navy'] || { up: 12, seats: [-7, 7] };
+function storyBench() { if (AREA !== 'village' || arcAt('ra') < 4 || OBJ_BY['st-bench'] || STO || !IMG['shop/bench-navy']) return; const s = freeNear8(48, 29, 2, (x, y) => tileCls(x, y) === 5 && !tileHasPerson(x, y), 6); if (!s) return; place('st-bench', 'shop/bench-navy', s[0], s[1], { kind: 'info', wide: 2, msg: 'The bench Rowan and Agnes made. An old ruler is set into the back.' }); SOLID.firm = null; }
+setInterval(() => { try { if (STARTED && !travelling) storyBench(); } catch (e) { tWarn('bench', e); } }, 3000);
+function storyHomes() { const on = arcAt('tj') >= 6, L = HOME_OF['lk-c4']; if (on === L.includes('june')) return; VDOOR.june = on ? 'lk-c4' : 'lk-florist'; HOME_OF['lk-c4'] = on ? ['theo', 'june'] : ['theo']; RESID['lk-c4'] = on ? ['theo', 'june'] : ['theo']; RESID['lk-florist'] = on ? [] : ['june']; }
+// ---- meeting each other: every ten minutes two pairs walk to a spot and talk. Worked out from the clock, so you both see and overhear the same.
+const MEET_EVERY = 600000, MEET_FOR = 330000, MEET_AT = [[49, 31], [60, 31], [47, 35], [62, 34], [24, 43], [28, 45], [33, 50], [79, 36], [78, 45], [33, 32]], ROWS = { ra: ['rowan', 'agnes', 2, 3], tj: ['theo', 'june', 3, 3], bs: ['bram', 'silas', 3, 3] };
+const apart = (a, b) => Object.entries(ROWS).some(([k, [x, y, lo, hi]]) => (a === x && b === y || a === y && b === x) && arcAt(k) >= lo && arcAt(k) <= hi); // not on speaking terms
+const talkOn = q => !q.arc || arcAt(q.arc) >= (q.min || 0) && arcAt(q.arc) <= (q.max ?? 99);
+let MEETC = { k: '' };
+function meets(t) { // the pairs of this ten minutes: { a, b, x, y, L: their talks }
+  if (!STOD.got || AREA !== 'village') return []; const n = Math.floor(t / MEET_EVERY), k = n + Object.keys(SARCS).map(arcAt).join(); if (MEETC.k === k) return MEETC.L; const by = {}; for (const q of STALKS) if (talkOn(q) && !apart(q.a, q.b)) { const p = [q.a, q.b].sort().join('+'); (by[p] = by[p] || []).push(q); }
+  const L = [], busy = new Set(), spots = new Set(), all = Object.entries(by).map(([p, l]) => [h2(n, p.split('').reduce((s, c) => s * 31 + c.charCodeAt(0) & 65535, 7), 2901) * (l[0].arc ? 1.25 : 1), p, l]).sort((x, y) => y[0] - x[0]);
+  for (const [, p, l] of all) { const [a, b] = p.split('+'); if (L.length > 1) break; if (busy.has(a) || busy.has(b)) continue; let i = p === 'bram+silas' ? 7 : Math.floor(h2(n, L.length, 2902) * MEET_AT.length); while (spots.has(i)) i = (i + 1) % MEET_AT.length; const s = meetSpot(i); if (!s) continue; spots.add(i); busy.add(a).add(b); L.push({ a, b, x: s[0], y: s[1], L: l }); }
+  MEETC = { k, L }; return L; }
+function meetSpot(i) { const [x, y] = MEET_AT[i]; for (let r = 0; r < 5; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && walkable(x + dx, y + dy) && walkable(x + dx + 1, y + dy)) return [x + dx, y + dy]; return null; }
+const meetOn = (m, t) => t % MEET_EVERY < MEET_FOR && [m.a, m.b].every(k => { const v = VBY[k], h = hourF(); return h >= 9 && h < (BEDT[k] || 21) - .2 && (!v.hours || vHours(v)); }) && wetK() < .35;
+{ const _vo = vOwnPlace; vOwnPlace = function (v, t) { const r = _vo(v, t); if (r || AREA !== 'village') return r; const m = meets(t).find(m => m.a === v.id || m.b === v.id); if (!m || !meetOn(m, t)) return null; const left = m.a === v.id; return { x: (m.x + (left ? .3 : 1.7)) * T, y: (m.y + .5) * T, dir: left ? 2 : 1 }; }; }
+let sulkT = 0;
+function storyMeet(T0) {
+  for (const m of meets(T0)) { const A = VBY[m.a], B = VBY[m.b]; PAIRT[m.a + '+' + m.b] = PAIRT[m.b + '+' + m.a] = T0 + 60000; if (!meetOn(m, T0) || !A.here || !B.here || A.moving || B.moving || Math.hypot(A.x - B.x, A.y - B.y) > 34) continue; const e = T0 % MEET_EVERY - 35000; if (e < 0) continue;
+    const w = Math.floor(e / 42000), i = Math.floor(e % 42000 / 3700), q = m.L[(w + Math.floor(T0 / MEET_EVERY)) % m.L.length], k = Math.floor(T0 / MEET_EVERY) + '/' + w + '/' + i; if (i >= q.L.length || m.said === k) continue; m.said = k; if (!near2(A.x, A.y, 0)) continue;
+    vSpeak(VBY[q.L[i][0]], q.L[i][1], 3500); if (q.heart && i === q.L.length - 1) A.em = B.em = { k: 'heart', t: T0 + 1500 }; }
+  if (T0 > sulkT) { sulkT = T0 + 9000; for (const k in ROWS) { const [a, b] = ROWS[k], A = VBY[a], B = VBY[b]; if (!apart(a, b)) continue; PAIRT[a + '+' + b] = PAIRT[b + '+' + a] = T0 + 60000; if (A.here && B.here && Math.hypot(A.x - B.x, A.y - B.y) < 80) for (const [v, o] of [[A, B], [B, A]]) { v.em = { k: 'hmm', t: T0 }; v.hold = v.faceT = T0 + 2200; v.faceD = dirOf(v.x - o.x, v.y - o.y); } } } }
+{ const _vl = villageLife; villageLife = function (T0) { if (STO) return; if (STARTED && AREA === 'village' && !openPanel && !VTALK) storyMeet(T0); return _vl(T0); }; }
+{ const _ev = evText; evText = function (e) { return e.k === 'story' ? 'heard a story in the village' : _ev(e); }; }
+// ==== end of village stories ====
 boot().catch(e => { console.error(e); showTitle('Something went wrong starting up: ' + (e && e.message)); });
 }

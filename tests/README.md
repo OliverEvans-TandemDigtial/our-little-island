@@ -34,6 +34,7 @@ They use a pretend save, never a real island.
 ## When you change the game
 
 - **New window:** add a line to `screens.js`, unless a button on a listed screen already opens it.
+- **New story, overheard chat or villager line:** add it to `../stories.js`, in English and Italian.
 - **New special day:** add its date to `holidays.js`.
 - **New place:** add it to `PLACES` in `world.js`.
 - **A tap that rightly changes nothing** goes in `QUIET` in `screens.js`, with the reason.
