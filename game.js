@@ -5359,9 +5359,9 @@ function openBarPick(i) {
   barPop(i, b.opts().map((o, k) => `<button class="pk${barOn(b, o) ? ' on' : ''}" role="menuitem" data-k="${k}"><span class="slot"><img class="px" alt="" src="${o.img || src(o.icon)}"></span><b>${esc(o.name)}</b><small>${esc(o.sub)}</small></button>`).join('') + '<button class="btn ghost pkswap" role="menuitem">Swap for another tool</button>',
     e => { if (e.target.closest('.pkswap')) return openSwap(i); const p = e.target.closest('[data-k]'); if (p) barPick(b, b.opts()[+p.dataset.k]); });
 }
-function barPop(i, html, tap) { // a little panel above slot i
+function barPop(i, html, tap, cls = '') { // a little panel above slot i
   const bar = $('#bar'), slot = bar.querySelector(`[data-i="${i}"]`); closeBarPick();
-  const d = document.createElement('div'); d.id = 'barPick'; d.className = 'panel'; d.setAttribute('role', 'menu'); d.innerHTML = html;
+  const d = document.createElement('div'); d.id = 'barPick'; d.className = 'panel ' + cls; d.setAttribute('role', 'menu'); d.innerHTML = html;
   $('#hint').textContent = ''; $('#hud').appendChild(d); const r = slot.getBoundingClientRect(), end = ($('#br').getBoundingClientRect().left || innerWidth) - 6; d.style.maxWidth = end - 6 + 'px'; const w = d.offsetWidth;
   d.style.left = Math.max(6, Math.min(end - w, r.left + r.width / 2 - w / 2)) + 'px'; d.style.bottom = (innerHeight - bar.getBoundingClientRect().top + 6) + 'px';
   d.style.maxHeight = Math.max(120, bar.getBoundingClientRect().top - 12 - Math.max(...['#pocketBtn', '#micBtn', '#job'].map(q => $(q) ? $(q).getBoundingClientRect().bottom : 0))) + 'px'; // a full seed bag scrolls instead of covering the buttons at the top
@@ -10345,11 +10345,21 @@ function barSwap(id, to) { // the two tools trade places. Returns the tool that 
   renderBar(); return out;
 }
 function barHold(i) { const b = BAR[i]; if (b.g === 'build') return openBuild(); if (b.g) return barPick(b, barCur(b)); selectTool(b.id); }
-// ---- the second tap: the bag's tools, right above the slot
+// ---- the second tap: the bag's tools in a strip right above the slot, five at a time. With more, slide it: drag, wheel or arrows
+const SWAP_SHOWN = 5;
 function openSwap(i) {
-  const o = barLook(BAR[i]), L = TBAG.filter(Boolean);
-  barPop(i, `<b class="pkt">${esc(o.name)}: swap it for</b>` + L.map(id => { const q = barLook(barEntry(id)); return `<button class="pk" role="menuitem" data-swap="${id}"><span class="slot${barOffer === id ? ' offer' : ''}"><img class="px" alt="" src="${q.img}"></span><b>${esc(q.name)}</b></button>`; }).join(''),
-    e => { const p = e.target.closest('[data-swap]'); if (!p) return; const id = p.dataset.swap, out = barSwap(id, { bar: true, i }); closeBarPick(); barHold(i); if (out && !openPanel) hint(`${barName(id)} is on your bar. ${barName(out)} went in the bag`); });
+  const L = TBAG.filter(Boolean), more = L.length > SWAP_SHOWN, arrow = (d, name) => more ? `<button class="swgo ${d < 0 ? 'l' : 'r'}" data-go="${d}" aria-label="${name}" title="${name}"></button>` : ''; let slid = 0;
+  barPop(i, arrow(-1, 'Previous tools') + `<div class="swrow" style="--n:${Math.min(SWAP_SHOWN, L.length)}">${L.map(id => { const q = barLook(barEntry(id)); return `<button class="slot${barOffer === id ? ' offer' : ''}" role="menuitem" data-swap="${id}" aria-label="${esc(q.name)}" title="${esc(q.name)}"><img class="px" alt="" src="${q.img}" draggable="false"></button>`; }).join('')}</div>` + arrow(1, 'More tools'),
+    e => { if (now() - slid < 80) return; const go = e.target.closest('[data-go]'); if (go) return slide(+go.dataset.go);
+      const p = e.target.closest('[data-swap]'); if (!p) return; const id = p.dataset.swap, out = barSwap(id, { bar: true, i }); closeBarPick(); barHold(i); if (out && !openPanel) hint(`${barName(id)} is on your bar. ${barName(out)} went in the bag`); }, 'swap');
+  const row = $('#barPick .swrow'), ends = () => { for (const b of document.querySelectorAll('#barPick .swgo')) b.disabled = +b.dataset.go < 0 ? row.scrollLeft < 2 : row.scrollLeft > row.scrollWidth - row.clientWidth - 2; };
+  const slide = d => row.scrollBy({ left: d * row.clientWidth * .8, behavior: 'smooth' });
+  if (!more) return; row.onscroll = ends; row.onwheel = e => { e.preventDefault(); row.scrollLeft += e.deltaX || e.deltaY; };
+  const o = row.querySelector('.offer'); if (o) row.scrollLeft = o.offsetLeft - row.clientWidth / 2; ends();
+  let from = null; // a finger slides it by itself; a mouse needs this
+  row.onpointerdown = e => { if (e.pointerType === 'mouse') from = { x: e.clientX, at: row.scrollLeft, on: false }; };
+  row.onpointermove = e => { if (!from) return; if (!from.on) { if (Math.abs(e.clientX - from.x) < 6) return; from.on = true; row.setPointerCapture(e.pointerId); row.classList.add('drag'); } row.scrollLeft = from.at - (e.clientX - from.x); };
+  row.onpointerup = row.onpointercancel = () => { if (from && from.on) { slid = now(); row.classList.remove('drag'); } from = null; };
 }
 // ---- the bag itself
 function bagClose() { const d = $('#toolBag'); if (!d) return; d.remove(); $('#hud').classList.remove('bagopen', 'bagpick'); tbSel = bagQuick = bagNote = bagNew = ''; if (bagDrag && bagDrag.g) bagDrag.g.remove(); bagDrag = null; renderBar(); }
