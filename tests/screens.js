@@ -8,7 +8,7 @@ exports.SCREENS = {
   chest: 'openChest()', mail: 'openMail()', craft: 'openCraft()', fishJournal: 'openJournal()', moths: 'openMoths()', forge: 'openForge()', telescope: 'HOUR_TEST=23;openStars()', ourShop: 'openOurShop()', shopName: 'osNameBox()',
   map: 'openMap()', desk: 'deskOpen()', bottle: 'bottleOpen(0)', present: "giftCompose('shell')", photo: "snapMoment('snap')", away: 'firstAway=1;showAway()', welcome: 'firstAway=0;showAway()',
   boat: 'boatPrompt()', ferry: 'ferryPrompt()', landslide: 'wrSlidePanel()', coconuts: 'festShy()', cat: "delete PETS.cat;petAdopt('cat')", dog: "delete PETS.dog;petAdopt('dog')", logOut: 'askLogOut()', volume: 'islVolume()', gone: 'GONE=false;worldGone()',
-  smiley: "$('#emoBtn').click()", seeds: "openBarPick(BAR.findIndex(b=>b.g==='seeds'))", tools: "openBarPick(BAR.findIndex(b=>b.g==='build'))", placeCoop: "startPlace('coop')", tour: 'tutStart(0)',
+  smiley: "$('#emoBtn').click()", seeds: "openBarPick(BAR.findIndex(b=>b.g==='seeds'))", toolBag: 'bagOpen()', toolSwap: "selectTool('hoe');openSwap(1)", placeCoop: "startPlace('coop')", tour: 'tutStart(0)',
   moveBarrel: "LOOSED.write(d=>{d.m={}});looseAsk(OBJ_BY.barrel)", moveThings: "LOOSED.write(d=>{d.m={hay:0}});openBuild()",
   stories: "STOD.write(d=>{d.s={tj1:{t:now()-9*DAY,by:{u1:1}},tj2:{t:now()-6*DAY,by:{u1:1}},winnie2:{t:now()-6*DAY,by:{u1:1}}}});openStories()",
   decorate: "enterRoom({o:{id:'cottage'}});decoOpen()",

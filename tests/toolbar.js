@@ -1,0 +1,40 @@
+// Swaps tools between the bar and the tool bag by tapping, as on a phone, an upright phone and a computer, follows the glow at the water,
+// at a rock and by a moth, and checks that the bar is saved.
+const L = require('./lib.js'); let bad = 0;
+const SIZES = { phone: { w: 915, h: 412 }, upright: { w: 360, h: 740 }, pc: { w: 1440, h: 900, touch: false } }, only = process.argv[2];
+const run = async (site, b, name) => {
+  const must = (ok, m) => { console.log((ok ? '  ok     ' : '  FAULT  ') + name + ': ' + m); if (!ok) bad++; };
+  const g = await L.page(b, site, { ...SIZES[name], at: '2027-05-18T13:00:00', alone: true, ls: { 'isl-zoom': '0', ...(process.env.LG ? { 'isl-lang': process.env.LG } : {}) } }); await L.play(g);
+  const wait = ms => g.waitForTimeout(ms), shot = async n => { if (process.env.SHOT) await g.screenshot({ path: `${process.env.SHOT}${name}-${n}.png` }); };
+  const press = async sel => { const r = await g.locator(sel).first().boundingBox(); await L.tap(g, r.x + r.width / 2, r.y + r.height / 2); await wait(250); };
+  const bar = () => g.dev('BAR.map(barId).join()'), tool = () => g.dev('P.tool'), slot = i => `#bar .slot[data-i="${i}"]`, bag = id => g.dev(`TBAG.indexOf('${id}')`);
+  const inside = sel => g.evaluate(s => { const [a, b] = s.map(q => document.querySelector(q).getBoundingClientRect()); return a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom; }, sel);
+  const screen = q => g.dev(`(()=>{const o=${q};return [(o.x-camX)*Z/dpr,(o.y-camY)*Z/dpr]})()`), glow = async () => { await wait(1300); return g.dev('barOffer'); };
+  await g.waitForFunction(() => __dev('!!TUT'), null, { timeout: 9000 }).catch(() => { }); await g.dev("tutEnd(true);settings.time='real';closeModal()"); await wait(300);
+  must(await bar() === 'hand,hoe,water,seeds,scythe,axe' && await g.locator('#bar .slot').count() === 7, 'the bar has seven slots'); must(await g.evaluate(() => { const r = document.querySelector('#bar').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'it fits the screen'); await shot('bar');
+  // the bag: customise by tapping, then by dragging
+  await press('#bagBtn'); must(await g.locator('#toolBag').isVisible() && await inside(['#toolBagX', '#toolBag']), 'the bag opens and its close button sits inside it'); must(await g.evaluate(() => { const r = document.querySelector('#toolBag').getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.right <= innerWidth; }), 'the bag fits the screen'); await shot('bag');
+  await press(`#toolBag [data-b="${await bag('pick')}"]`); await shot('picked'); const at = await bag('pick'); await press(slot(4)); must(await bar() === 'hand,hoe,water,seeds,pick,axe' && await bag('scythe') === at, 'the pickaxe and the scythe trade places'); await shot('swapped');
+  const from = await g.locator(`#toolBag [data-b="${at}"]`).boundingBox(), to = await g.locator(slot(4)).boundingBox(); await g.mouse.move(from.x + 20, from.y + 20); await g.mouse.down(); await g.mouse.move(from.x + 40, from.y + 40, { steps: 3 }); await g.mouse.move(to.x + 20, to.y + 20, { steps: 5 }); await g.mouse.up(); await wait(200);
+  must(await bar() === 'hand,hoe,water,seeds,scythe,axe', 'dragging swaps them back'); await press('#toolBagX'); must(await g.locator('#toolBag').count() === 0, 'the close button closes it');
+  // tap once to hold, again to swap
+  await press(slot(1)); must(await tool() === 'hoe', 'one tap holds the hoe'); await press(slot(1)); await shot('swap'); await press('#barPick [data-swap="lantern"]'); must(await tool() === 'lantern' && await bar() === 'hand,lantern,water,seeds,scythe,axe', 'a second tap swaps it for the lantern'); await press(slot(1)); await press('#barPick [data-swap="hoe"]');
+  await press(slot(3)); await press(slot(3)); await shot('seeds'); must(await g.locator('#barPick [data-k]').count() > 3 && await g.locator('#barPick .pkswap').isVisible(), 'seeds can be chosen, or swapped for a tool'); await press(slot(3)); await press(slot(0));
+  // the glow
+  must(await g.dev(`(()=>{const c=[];for(let y=2;y<MH-2;y++)for(let x=2;x<MW-2;x++)if(tileCls(x,y)===1&&walkable(x,y)&&isWater(x,y+1)&&isWater(x,y+2)&&!OBJ.some(o=>Math.hypot(o.x-x*T,o.y-y*T)<50&&o.kind!=='grass'))c.push([x,y]);const s=c[Math.floor(c.length/2)];if(!s)return false;P.x=(s[0]+.5)*T;P.y=(s[1]+.5)*T;P.dir=0;P.path=null;return true})()`), 'at the water');
+  must(await glow() === 'rod', 'the rod is suggested from the bag'); await shot('glow'); await press('#bagBtn'); await shot('ready'); await press(slot(5)); must(await tool() === 'rod' && await g.locator('#toolBag').count() === 0 && await bar() === 'hand,hoe,water,seeds,scythe,rod', 'one more tap swaps it in and holds it');
+  await press(slot(0)); must(await glow() === 'rod' && await g.locator(slot(5) + '.offer').count() === 1, 'on the bar its own slot glows');
+  await g.dev(`(()=>{const o=OBJ.filter(o=>o.kind==='rock'&&objState(o).present&&walkable(Math.floor(o.x/T),Math.floor(o.y/T)+1))[0];P.x=o.x;P.y=(Math.floor(o.y/T)+1.6)*T;P.dir=3;P.path=null})()`); must(await glow() === 'pick', 'a rock asks for the pickaxe');
+  // the net: made, held, swung
+  await g.dev("selectTool('hand');give('net',1);HOUR_TEST=20.5;tickClock()"); await wait(1200); await g.dev(`(()=>{const L=OBJ.filter(o=>LAMPS[o.k]||/pier-lantern/.test(o.k)||o.kind==='tree');mothList=(o=>()=>{const x=P.x+26,y=P.y-4;return window.__caught?[]:[{id:'t1',k:'emerald',x,y,sit:true,al:1,r:.5,gy:P.y}]})(mothList);MGONE.t1=0;P.y+=2*T;P.dir=2})()`); await wait(400);
+  await L.tap(g, ...await screen("{x:MLIST[0].x,y:MLIST[0].y}")); await wait(400); must(await g.dev("P.tool==='hand'&&!MGONE.t1&&barOffer==='net'"), 'a moth asks for the net first'); await shot('moth'); await press('#bagBtn'); await press(slot(1)); must(await tool() === 'net', 'the net is held'); await wait(2800); await shot('net');
+  await L.tap(g, ...await screen("{x:MLIST[0].x,y:MLIST[0].y}")); await wait(700); must(await g.dev('!!MGONE.t1'), 'and catches the moth');
+  // saved for this player
+  const left = await bar(); must(await g.dev("window.__D['worlds/TEST22'].members.u1.bar") === await g.dev("BAR.map(barId).join()+'|'+TBAG.join()"), 'the bar is saved'); must(await g.dev("(()=>{const m=JSON.parse(JSON.stringify(window.__D['worlds/TEST22'].members.u1));STORY={};isleLoad(m);renderBar();return BAR.map(barId).join()})()") === left, 'and comes back when the island opens'); await g.dev("closeModal();delete POCKET.net;renderBar()"); must(await tool() === 'hand' && !(await bar()).includes('net') && new Set((await bar()).split(',')).size === 6, 'without a net the slot gets another tool'); must(left.includes('net'), 'the net was on the bar');
+  // Build: from the Pocket, holding a fence that is not on the bar
+  await g.dev('HOUR_TEST=null;openPocket()'); await wait(300); await g.locator('[data-fx="build"]').scrollIntoViewIfNeeded(); await press('[data-fx="build"]'); await g.locator('[data-piece="fence"]').scrollIntoViewIfNeeded(); await press('[data-piece="fence"]'); must(await tool() === 'fence' && await g.locator('#bagBtn.sel').count() === 1, 'Build opens from the Pocket'); await shot('fence');
+  await press(slot(2)); if (name === 'pc') { await g.keyboard.press('t'); must(await g.locator('#toolBag').isVisible(), 'T opens the bag'); await g.keyboard.press('Escape'); await g.keyboard.press('1'); must(await tool() === 'hand' && await g.locator('#toolBag').count() === 0, 'Escape closes it and 1 is the hands'); }
+  if (process.env.LG) console.log(await g.evaluate(() => ISL_I18N.missing()));
+  must(!g.errs.length, 'no errors ' + g.errs.join('; ')); await g.context().close();
+};
+(async () => { const site = await L.serve(), b = await L.launch(); await Promise.all(Object.keys(SIZES).filter(n => !only || only === n || only.includes('/')).map(n => run(site, b, n).catch(e => { bad++; console.log('  FAULT  ' + n + ': stopped: ' + e.message.split('\n').slice(0, 3).join(' ')); }))); await b.close(); site.close(); console.log(bad ? `\n${bad} faults.` : '\nEvery tool swaps.'); process.exit(bad ? 1 : 0); })();

@@ -216,7 +216,6 @@ div.bslot{cursor:default;opacity:.7}
 .pk small{font-weight:400;font-size:11px;color:#8a6a50}
 .pk:focus-visible{outline:3px solid #e9c538}
 #hint{bottom:calc(max(var(--ey),env(safe-area-inset-bottom)) + 80px)}@media (max-height:460px){#hint{bottom:calc(max(var(--ey),env(safe-area-inset-bottom)) + 66px)}}
-#bar .slot.gap{margin-left:8px}#bar .slot.gap::before{content:"";position:absolute;left:-12px;top:4px;bottom:4px;width:2px;background:#c9a06a}
 /* first-run tour (Dec 15) */
 #tut{position:absolute;left:50%;top:calc(max(var(--ey),env(safe-area-inset-top)) + 2px);transform:translateX(-50%);width:min(420px,calc(100vw - 20px));padding:6px 10px 7px;z-index:3;font-size:13px;line-height:1.3}
 #tut.side{left:max(var(--ex),env(safe-area-inset-left));transform:none;width:min(300px,calc(50vw - 50px));font-size:12px;padding:5px 8px 6px}#tut.side .th b{font-size:13px}#tut.side .tb .btn{min-height:26px;padding:2px 9px;font-size:12px}#tut.side.in{animation:tutInS .35s ease-out}
@@ -373,8 +372,8 @@ div.bslot{cursor:default;opacity:.7}
 @media (max-width:700px){#fsBtn{display:none}}
 @media (max-width:600px){#tl{max-width:calc(100vw - 169px)}#job{max-width:100%}#tl .row{gap:5px}}
 @media (max-width:380px){#seasonIcon{display:none}}
-@media (max-width:350px){.tab{padding:0 5px}#tl .row{gap:3px;font-size:12px}#tl img{width:16px;height:16px}#tl.panel{padding:1px 2px 2px}#bar .slot{width:31px;height:31px}#bar .slot.gap{margin-left:5px}#bar .slot.gap::before{left:-9px}}
-@media (max-width:319px){#zoom{display:none}#bar{flex-wrap:wrap;justify-content:center;width:197px}#bar .slot{width:35px;height:35px}#bar .slot.gap{margin-left:0}#bar .slot.gap::before{display:none}}
+@media (max-width:350px){.tab{padding:0 5px}#tl .row{gap:3px;font-size:12px}#tl img{width:16px;height:16px}#tl.panel{padding:1px 2px 2px}#bar .slot{width:31px;height:31px}}
+@media (max-width:319px){#zoom{display:none}#bar{flex-wrap:wrap;justify-content:center;width:197px}#bar .slot{width:35px;height:35px}#bar .bagb{margin-left:0}#bar .bagb::before{display:none}}
 @media (max-width:319px) and (min-height:480px){#tl{top:calc(max(var(--ey),env(safe-area-inset-top)) + 100px);max-width:calc(100vw - 16px)}}
 @media (max-width:319px) and (max-height:479px){#job{display:none}}
 #hud.tight #job{display:none}#hud.tight #tut.side{width:min(340px,56vw)}
@@ -393,14 +392,31 @@ div.bslot{cursor:default;opacity:.7}
 .lostq li>span:first-child{flex:none;width:44px!important;display:grid;place-items:center}
 @media (max-height:460px){.ctxt b{font-size:18px}.cring i{inset:-22%}}
 @media (prefers-reduced-motion:reduce){.cring,.cring i,.cring u,.cdisc canvas,.ctxt{animation:none}.cring u{display:none}}
-/* ten tools on the bar: narrow phones get slightly smaller slots so the row still fits */
-@media (min-width:351px) and (max-width:400px){#bar .slot{width:31px;height:31px}#bar .slot img{width:23px;height:23px}}
-@media (min-width:320px) and (max-width:350px){#bar .slot{width:27px;height:27px}#bar .slot img{width:21px;height:21px}}
+/* smart toolbar (Dec 28): hands, five slots of your own and the tool bag, so narrow phones can have bigger slots */
+@media (min-width:351px) and (max-width:420px){#bar .slot{width:40px;height:40px}#bar .slot img{width:29px;height:29px}#bar{gap:2px}}
+@media (min-width:320px) and (max-width:350px){#bar .slot{width:36px;height:36px}#bar .slot img{width:26px;height:26px}}
+#bar .bagb{margin-left:8px}#bar .bagb::before{content:"";position:absolute;left:-12px;top:-2px;bottom:-2px;width:2px;background:#c9a06a}
+#bar .slot.offer::after,#barPick .slot.offer::after{content:"";position:absolute;inset:-7px;right:-7px;top:-7px;border:3px solid #ffc63d;box-shadow:0 0 0 1px #6b3a22,0 0 12px 3px #ffd75e;animation:offGlow 1s steps(4) infinite alternate;pointer-events:none}
+@keyframes offGlow{to{opacity:.35}}
+.btag{position:absolute;bottom:calc(100% + 16px);right:var(--tagr,-14px);white-space:nowrap;font:600 14px/1.3 "Pixelify Sans",system-ui,sans-serif;color:var(--ink);border:6px solid transparent;border-image:var(--fr-psm) 3 fill/6px stretch;padding:0 5px 1px;pointer-events:none}
+#hint:not(:empty)~#bar .btag{visibility:hidden}
+#toolBag{position:absolute;left:50%;transform:translateX(-50%);z-index:4;width:max-content;max-width:calc(100vw - 12px);overflow-y:auto;overscroll-behavior:contain;color:var(--ink)}
+#toolBag .btop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 5px}#toolBag .btop b{font-size:18px;line-height:1}
+#toolBagX{flex:none;width:40px;height:40px;min-width:0;min-height:0;padding:0;display:grid;place-items:center}#toolBagX::before{content:"";width:16px;height:16px;background:var(--ic-x) center/contain no-repeat;image-rendering:pixelated}
+#toolBag .bgr{display:grid;grid-template-columns:repeat(6,auto);gap:3px;justify-content:center}#toolBag .slot{width:44px;height:44px;touch-action:none}#toolBag .slot img{width:32px;height:32px}#toolBag .slot img,#bar .slot img{pointer-events:none}#toolBag .none{cursor:default;filter:brightness(.86) saturate(.8)}
+#toolBag .bact{width:0;min-width:100%;margin:5px 0 0;padding:3px 5px;min-height:40px;font-size:14px;line-height:1.2;display:flow-root}#toolBag .bact.go{background:#ffd75e}
+#hud.bagopen::before{content:"";position:fixed;inset:0;background:rgba(24,12,20,.42);pointer-events:none}#hud.bagopen #bar .slot{touch-action:none}#hud.bagopen .btag,#hud.bagopen #hint,#hud:has(#toolBag) #tut{visibility:hidden}
+#hud .slot.from{outline:3px solid #ffc63d;outline-offset:0}#hud .slot.dim{opacity:.38}
+#hud.bagpick #bar .slot[data-i]:not([data-i="0"]){box-shadow:0 0 0 3px #ffc63d}#hud.bagpick #bar .slot[data-i]:not([data-i="0"])::before{content:"";position:absolute;left:50%;top:-26px;margin-left:-8px;border:8px solid transparent;border-top:11px solid #ffc63d;filter:drop-shadow(0 2px 0 #3a1d14);animation:bagHop .5s steps(3) infinite alternate;pointer-events:none;z-index:5}
+@keyframes bagHop{to{transform:translateY(-3px)}}.bnew{position:absolute;top:-8px;right:-7px;font:600 12px/1 "Pixelify Sans",sans-serif;background:#c56446;color:#fff4dc;padding:1px 3px}
+#bagGhost{position:fixed;width:44px;height:44px;margin:-30px 0 0 -22px;object-fit:contain;z-index:9;pointer-events:none!important;filter:drop-shadow(0 4px 0 rgba(30,12,6,.4))}
+#barPick .pkt{flex:1 0 100%;font-size:15px;line-height:1.2;text-align:center;padding:0 4px 3px}#barPick .pkswap{flex:1 0 100%;min-height:44px;margin-top:3px}
+@media (prefers-reduced-motion:reduce){#bar .slot.offer::after,#barPick .slot.offer::after,#hud.bagpick #bar .slot::before{animation:none}}
 .vol{display:grid;grid-template-columns:minmax(76px,32%) 1fr 44px;gap:8px;align-items:center;min-height:42px;font-size:15px}.vol span{overflow-wrap:anywhere}.vol b{text-align:right;font-size:14px}
 .vol input{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;cursor:pointer;touch-action:pan-y}.vol input::-webkit-slider-runnable-track{height:10px;background:#d8b782;border:2px solid #7a4a2a;border-radius:3px}.vol input::-moz-range-track{height:8px;background:#d8b782;border:2px solid #7a4a2a;border-radius:3px}
 .vol input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:28px;margin-top:-11px;background:#e07a3a;border:3px solid #5a2a18;border-radius:4px}.vol input::-moz-range-thumb{width:16px;height:22px;background:#e07a3a;border:3px solid #5a2a18;border-radius:4px}.vol input:focus-visible{outline:2px solid #2f8f8a;outline-offset:1px}
 </style>
-<script src="i18n-it.js?v=20261228-b74a40d3"></script><script src="stories.js?v=20261228-b74a40d3"></script><script src="i18n.js?v=20261228-b74a40d3"></script><!-- first, so nothing flashes up in English -->
+<script src="i18n-it.js?v=20261228-a9e7626d"></script><script src="stories.js?v=20261228-a9e7626d"></script><script src="i18n.js?v=20261228-a9e7626d"></script><!-- first, so nothing flashes up in English -->
 </head>
 <body>
 <div id="splash" role="status" aria-live="polite"><img class="art" src="ui/splash.png" alt=""><div class="shade"></div>
@@ -413,8 +429,8 @@ window.splashP = function (p, msg) { var f = document.getElementById('splashFill
 window.splashDone = function () { var s = document.getElementById('splash'); if (!s || s.classList.contains('done')) return; splashP(1); setTimeout(function () { s.classList.add('done'); setTimeout(function () { s.remove(); }, 700); }, 250); };
 setTimeout(function () { window.splashDone(); }, 30000); /* never leave the splash up if something hangs */
 </script>
-<script src="gift.js?v=20261228-b74a40d3"></script><!-- 25 December 2026 only -->
-<script src="events.js?v=20261228-b74a40d3"></script><!-- New Year, Valentine's, Easter, Halloween -->
+<script src="gift.js?v=20261228-a9e7626d"></script><!-- 25 December 2026 only -->
+<script src="events.js?v=20261228-a9e7626d"></script><!-- New Year, Valentine's, Easter, Halloween -->
 <canvas id="game" aria-label="The island"></canvas>
 <div id="fade"></div>
 <div id="hud" hidden>
@@ -459,8 +475,8 @@ body:has(#instPanel) #langPick{z-index:100000}
 <div id="rot">Turn your phone sideways for the best view</div>
 <script>window.ISL_CFG={"url": "https://jedopjkushsytoludkum.supabase.co", "anon": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImplZG9wamt1c2hzeXRvbHVka3VtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMzQ0NTgsImV4cCI6MjExMzYxMDQ1OH0.oxl_re--Z75a1tcRnDFV5kwcc0wGLmLdqlJ6jbj5-J0", "vapid": "BAVKdP8TrZfGoJmiDAgR2cf0X_f0I6XCHetmGByMc-KOLsvrHwpUfKlSV6gcFugt0zUJ6AOo63ufn46krIBXRX8"};</script>
 <script src="vendor/supabase-2.120.1.js"></script>
-<script src="home.js?v=20261228-b74a40d3"></script>
-<script src="voice.js?v=20261228-b74a40d3"></script>
-<script src="game.js?v=20261228-b74a40d3"></script>
+<script src="home.js?v=20261228-a9e7626d"></script>
+<script src="voice.js?v=20261228-a9e7626d"></script>
+<script src="game.js?v=20261228-a9e7626d"></script>
 </body>
 </html>
