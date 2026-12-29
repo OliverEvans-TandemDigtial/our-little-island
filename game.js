@@ -5890,7 +5890,7 @@ for (const k in CRAFT_ITEMS) { if (k === 'rod') continue; ITEMS[k] = [k === 'cra
 for (const k of [...FISH_KEYS, 'rod', 'seaweed', 'seaglass', 'bait', 'jam', 'pie', 'smoked', 'necklace', 'scarf', 'float', 'crabpot']) if (!LIB[fishArt(k)]) LIB[fishArt(k)] = '../ui/fish/' + k + '.png';
 Object.assign(ITEM_INFO, {
   seaweed: 'Tangled up on the line now and then. Makes bait, or sells for a coin or two.', seaglass: 'A smooth, frosted bit of old glass from the sea. A rare little treasure.',
-  bait: 'Put to use by itself whenever a fish bites: bites come sooner and rare fish are keener.', crabpot: 'Put it in the sea round the island. It fills once a day for whoever empties it.',
+  bait: 'Put to use by itself whenever a fish bites: bites come sooner and rare fish are keener.', crabpot: 'Stand by the sea on your island and tap the water to put it in. It fills once a day for whoever empties it.',
   jam: 'Apple jam, made from three apples.', pie: 'A golden fish pie. Sells well, and makes a lovely gift.', smoked: 'Smoked fish, rich and golden.',
   necklace: 'A string of pretty shells. A sweet gift.', scarf: 'A soft knitted scarf. The best gift you can make.',
 });
@@ -6089,36 +6089,63 @@ let POT_PLACE = false, potTapT = { id: null, t: 0 };
 const POT_MAX = 8;
 const potAt = (tx, ty) => Object.entries(FISHD.pots).find(([, p]) => p && p.x === tx && p.y === ty);
 const potReady = p => now() - p.t >= DAY;
-function potOk(tx, ty) { if (AREA !== 'island' || waterKind(tx, ty) !== 'sea' || potAt(tx, ty)) return false; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (!isWater(tx + dx, ty + dy)) return true; return false; }
-function potPlaceStart() { if (!(POCKET.crabpot > 0)) return; if (Object.keys(FISHD.pots).length >= POT_MAX) return toast(`That's plenty of pots (${POT_MAX}). Lift one out first`);
-  POT_PLACE = true; closeModal(); hint('Tap the sea close to the shore to put the pot in'); if (AREA !== 'island') toast('Crab pots go in the sea round your island'); }
+function potOk(tx, ty) { if (AREA !== 'island' || waterKind(tx, ty) !== 'sea' || potAt(tx, ty) || SOLID.has(tx + ',' + ty) || ferryTile(tx, ty) !== null) return false; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (!isWater(tx + dx, ty + dy)) return true; return false; }
+// Dec 29 (Oliver couldn't get one into the sea): the spots that work light up, a tap goes to the nearest one, a bar says what
+// to do until you're done, and tapping the sea with empty hands and a pot in your pocket starts it too.
+const POT_REACH = 3, potNear = (tx, ty) => { const [px, py] = ptile(); return Math.max(Math.abs(tx - px), Math.abs(ty - py)) <= POT_REACH; };
+function potSpot(wx, wy, far = 3.5) { // the free spot within reach that is nearest to this point
+  const [px, py] = ptile(); let best = null, m = far * T; for (let y = py - POT_REACH; y <= py + POT_REACH; y++) for (let x = px - POT_REACH; x <= px + POT_REACH; x++) { if (!potOk(x, y)) continue; const d = Math.hypot((x + .5) * T - wx, (y + .5) * T - wy); if (d < m) { m = d; best = [x, y]; } } return best; }
+const potFront = () => { const d = FDIR[P.dir]; return potSpot(P.x + d[0] * T * 1.5, P.y + d[1] * T * 1.5, 9); };
+let potPut = 0, potTool = null;
+function potPlaceStart() { if (!(POCKET.crabpot > 0)) return; if (AREA !== 'island') return toast('Crab pots go in the sea round your island'); if (Object.keys(FISHD.pots).length >= POT_MAX) return toast(`That's plenty of pots (${POT_MAX}). Lift one out first`);
+  closeModal(); if (LSEL) looseStop(); GPLACE = null; SIGN_PLACE = false; POT_PLACE = true; potPut = 0; potTool = P.tool; hint(''); potBar(); }
+function potStop() { POT_PLACE = false; potBar(); }
+function potBar() {
+  let el = $('#potBar'); if (!el) { if (!POT_PLACE) return; el = document.createElement('div'); el.id = 'potBar'; el.className = 'panel'; $('#hud').appendChild(el); el.onclick = e => { if (e.target.closest('[data-pot]')) potStop(); }; }
+  const near = POT_PLACE && !!potFront(), key = POT_PLACE ? [near, POCKET.crabpot, potPut > 0].join() : ''; if (el.dataset.k === key) return; el.dataset.k = key; el.hidden = !POT_PLACE; $('#hud').classList.toggle('potbar', POT_PLACE);
+  if (POT_PLACE) el.innerHTML = `<img class="px" alt="" src="${src(ITEMS.crabpot[0])}"><span class="small">${near ? 'Tap a green spot in the sea' : 'Walk to the edge of the sea'}</span>${POCKET.crabpot > 1 ? `<span class="small">x${POCKET.crabpot}</span>` : ''}<button class="btn ghost" data-pot="no">${potPut ? 'Done' : 'Cancel'}</button>`; hudLayout(); }
+{ const st = document.createElement('style'); st.textContent = '#potBar{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 8px);transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:8px;padding:6px 10px;width:max-content;max-width:94vw}#potBar[hidden]{display:none}#potBar img{width:40px;height:40px;object-fit:contain;image-rendering:pixelated}#potBar .btn{padding:6px 12px;min-height:40px;white-space:nowrap}#hud.potbar :is(#hint,#tl,#tr){visibility:hidden}'; document.head.appendChild(st); }
+setInterval(() => { if (!POT_PLACE) return; if (AREA !== 'island' || !(POCKET.crabpot > 0) || openPanel || PLACE || GPLACE || SIGN_PLACE || PLANT || LSEL || P.tool !== potTool) return potStop(); potBar(); }, 200);
+function potDrop(tx, ty) {
+  POCKET.crabpot--; if (!POCKET.crabpot) delete POCKET.crabpot; savePocket(); faceTo(tx, ty); splash(tx, ty); sfx('water', .7); potPut++;
+  const id = 'p' + now().toString(36); fishSave(d => { d.pots[id] = { x: tx, y: ty, t: now(), by: ME.uid }; }); jobEv('pot'); toast('Pot in. Check back tomorrow');
+  if (!(POCKET.crabpot > 0) || Object.keys(FISHD.pots).length >= POT_MAX) potStop(); else potBar(); }
+// a tap on the open sea means the pot only with empty hands, and never when something beside you is waiting to be used
+const potIdle = (wx, wy) => AREA === 'island' && POCKET.crabpot > 0 && bare() && !openPanel && !PLACE && !GPLACE && !SIGN_PLACE && !PLANT && !P.seat && Object.keys(FISHD.pots).length < POT_MAX && waterKind(Math.floor(wx / T), Math.floor(wy / T)) === 'sea' && ferryTile(Math.floor(wx / T), Math.floor(wy / T)) === null
+  && !pickAt(wx, wy) && !villagerAt(wx, wy) && !animalAt(wx, wy) && !!potSpot(wx, wy) && !toolsHere().some(e => e[0] === 'hand') && !OBJ.some(o => o.act && Math.hypot(o.x - P.x, o.y - P.y) < 28 && objState(o).present);
 function potTap(wx, wy) {
-  const tx = Math.floor(wx / T), ty = Math.floor(wy / T), [px, py] = ptile();
+  const tx = Math.floor(wx / T), ty = Math.floor(wy / T);
   if (POT_PLACE) {
-    if (AREA !== 'island' || !(POCKET.crabpot > 0) || (px === tx && py === ty)) { POT_PLACE = false; hint('Pot kept in your pocket'); return true; }
-    if (!potOk(tx, ty)) { toast('Pots go in the sea, right by the shore'); return true; }
-    if (Math.max(Math.abs(tx - px), Math.abs(ty - py)) > 3) { toast('Walk a little closer to the water'); return true; }
-    POT_PLACE = false; POCKET.crabpot--; if (!POCKET.crabpot) delete POCKET.crabpot; savePocket(); faceTo(tx, ty); splash(tx, ty); sfx('water', .7);
-    const id = 'p' + now().toString(36); fishSave(d => { d.pots[id] = { x: tx, y: ty, t: now(), by: ME.uid }; }); jobEv('pot'); hint(''); toast('Pot in. Check back tomorrow'); return true;
+    if (settings.controls !== 'joy' && walkable(tx, ty)) return false; // a tap on the ground still walks there
+    const s = potSpot(wx, wy); if (s) potDrop(...s); else toast(isWater(tx, ty) ? 'Walk a little closer to the water' : 'Pots go in the sea, right by the shore'); return true;
   }
-  if (AREA !== 'island') return false; const hit = potAt(tx, ty); if (!hit) return false; const [id, p] = hit;
-  if (Math.max(Math.abs(tx - px), Math.abs(ty - py)) > 3) { toast('Walk closer to reach the pot'); return true; }
-  faceTo(tx, ty);
+  if (AREA !== 'island') return false; const hit = potAt(tx, ty) || Object.entries(FISHD.pots).find(([, p]) => p && Math.hypot((p.x + .5) * T - wx, (p.y + .5) * T - wy) < 13);
+  if (!hit) { if (!potIdle(wx, wy)) return false; potPlaceStart(); return true; }
+  const [id, p] = hit; if (!potNear(p.x, p.y)) { toast('Walk closer to reach the pot'); return true; }
+  faceTo(p.x, p.y);
   if (potReady(p)) { const r = Math.random(), k = r < .55 ? 'crab' : r < .7 ? 'plaice' : r < .85 ? 'herring' : 'seaweed', t = now();
-    give(k, 1, true); liveGot(k, 1, (tx + .5) * T, (ty + .5) * T); FX.push({ type: 'pop', k: ITEMS[k][0], n: 1, x: (tx + .5) * T, y: (ty + .5) * T, t }); sfx('pop'); splash(tx, ty);
+    give(k, 1, true); liveGot(k, 1, (p.x + .5) * T, (p.y + .5) * T); FX.push({ type: 'pop', k: ITEMS[k][0], n: 1, x: (p.x + .5) * T, y: (p.y + .5) * T, t }); sfx('pop'); splash(p.x, p.y);
     if (isFishKey(k)) { const cm = fishSize(k), res = fishRecord(k, cm, ME.uid); if (res.first) fishCheer(k, cm); else toast(`${ITEMS[k][1]} in the pot, ${cm} cm`); } else toast('Just seaweed in the pot');
     fishSave(d => { if (d.pots[id]) d.pots[id].t = t; }); logEv('pot'); return true; }
-  if (potTapT.id === id && now() - potTapT.t < 2500) { fishSave(d => { delete d.pots[id]; }); give('crabpot', 1); splash(tx, ty); toast('Pot lifted out'); potTapT = { id: null, t: 0 }; return true; }
+  if (potTapT.id === id && now() - potTapT.t < 2500) { fishSave(d => { delete d.pots[id]; }); give('crabpot', 1); splash(p.x, p.y); toast('Pot lifted out'); potTapT = { id: null, t: 0 }; return true; }
   potTapT = { id, t: now() }; const h = Math.max(0, (p.t + DAY - now()) / 3600000); toast(`Nothing in it yet (about ${h >= 1 ? Math.ceil(h) + ' h' : Math.max(1, Math.ceil(h * 60)) + ' min'}). Tap again to lift it out`); return true;
 }
-addEventListener('keydown', e => { if (e.key === 'Escape' && POT_PLACE) { POT_PLACE = false; hint('Pot kept in your pocket'); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && POT_PLACE) potStop(); });
+function potPic(tx, ty, T0) { // the pot itself, standing in the shallows with its foot under water, and its buoy beside it
+  const x = tx * T, y = ty * T, im = IMG['coast/lobster-pot'], bu = IMG['coast/buoy'], b = Math.round(Math.sin(T0 / 500 + tx)); if (!im) return;
+  const X = x + Math.round((T - im.width) / 2) - 2, Y = y + 14 - im.height, dry = im.height - 4;
+  ctx.drawImage(im, 0, 0, im.width, dry, X, Y, im.width, dry); const a = ctx.globalAlpha; ctx.globalAlpha = a * .35; ctx.drawImage(im, 0, dry, im.width, 4, X, Y + dry, im.width, 4);
+  ctx.globalAlpha = a * .7; ctx.fillStyle = '#d8f0f8'; ctx.fillRect(X + 1 - (b > 0 ? 1 : 0), Y + dry, 3, 1); ctx.fillRect(X + im.width - 5 + (b > 0 ? 1 : 0), Y + dry, 3, 1); ctx.globalAlpha = a;
+  if (bu) ctx.drawImage(bu, x + T - 5, y + 11 + b); }
+{ const _dp = drawPlace; drawPlace = function (T0) { _dp(T0); if (!POT_PLACE || AREA !== 'island') return; // every spot that works: green within reach, faint further off, and the pot where it would go
+  const x0 = Math.floor(camX / T), y0 = Math.floor(camY / T), a = .3 + .1 * Math.sin(T0 / 220); let at = potFront(); if (HOVER) { const s = potSpot(...screenToWorld(HOVER.x, HOVER.y)); if (s) at = s; }
+  for (let y = y0; y <= y0 + Math.ceil(VH / T); y++) for (let x = x0; x <= x0 + Math.ceil(VW / T); x++) { if (!potOk(x, y)) continue; const n = potNear(x, y); ctx.fillStyle = n ? `rgba(90,230,80,${a + .12})` : 'rgba(255,255,255,.14)'; ctx.fillRect(x * T + 1, y * T + 1, T - 2, T - 2); }
+  if (at) { ctx.globalAlpha = .7; potPic(at[0], at[1], T0); ctx.globalAlpha = 1; } }; }
 function potDL(dl, T0) {
-  for (const [id, p] of Object.entries(FISHD.pots)) { if (!p) continue; const x = (p.x + .5) * T, y = (p.y + .5) * T, b = Math.round(Math.sin(T0 / 500 + p.x) * 1), rd = potReady(p);
+  for (const [id, p] of Object.entries(FISHD.pots)) { if (!p) continue; const x = (p.x + .5) * T, y = (p.y + .5) * T, rd = potReady(p);
     dl.push({ y: y - 4, f: () => {
-      ctx.globalAlpha = .45; ctx.fillStyle = '#2a5a78'; ctx.fillRect(Math.round(x) - 4, Math.round(y) + 2, 9, 2); ctx.globalAlpha = 1;
-      if (IMG['coast/buoy']) ctx.drawImage(IMG['coast/buoy'], Math.round(x - IMG['coast/buoy'].width / 2), Math.round(y - IMG['coast/buoy'].height + 3 + b));
-      else { ctx.fillStyle = '#3b1a14'; ctx.fillRect(Math.round(x) - 3, Math.round(y) - 3 + b, 7, 6); ctx.fillStyle = '#e0402c'; ctx.fillRect(Math.round(x) - 2, Math.round(y) - 2 + b, 5, 2); ctx.fillStyle = '#f6f1e6'; ctx.fillRect(Math.round(x) - 2, Math.round(y) + b, 5, 2); }
-      const s = Math.round(Math.abs(Math.sin(T0 / 300)) * 2); if (rd && !bubbleAt('fish', x, y - 7 - s)) { ctx.fillStyle = '#fff4dc'; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 14 - s, 3, 5); ctx.fillRect(Math.round(x) - 1, Math.round(y) - 8 - s, 3, 2); ctx.fillStyle = '#d0402c'; ctx.fillRect(Math.round(x), Math.round(y) - 13 - s, 1, 3); ctx.fillRect(Math.round(x), Math.round(y) - 8 - s, 1, 1); }
+      potPic(p.x, p.y, T0);
+      const s = Math.round(Math.abs(Math.sin(T0 / 300)) * 2); if (rd && !bubbleAt('fish', x, y - 9 - s)) { ctx.fillStyle = '#fff4dc'; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 14 - s, 3, 5); ctx.fillRect(Math.round(x) - 1, Math.round(y) - 8 - s, 3, 2); ctx.fillStyle = '#d0402c'; ctx.fillRect(Math.round(x), Math.round(y) - 13 - s, 1, 3); ctx.fillRect(Math.round(x), Math.round(y) - 8 - s, 1, 1); }
     } }); }
 }
 
@@ -6126,12 +6153,13 @@ function potDL(dl, T0) {
 { const _signTap = signTap; signTap = function (wx, wy) {
   if (REEL) return true;
   if (FISHING) { const tx = Math.floor(wx / T), ty = Math.floor(wy / T); if (FISHING.ph === 'bite' || isWater(tx, ty) || Math.hypot(wx - P.x, wy - P.y) < 12) { fishAct(); return true; } fishStop(); return _signTap(wx, wy); }
-  if (POT_PLACE || potTap(wx, wy)) return POT_PLACE ? potTap(wx, wy) : true;
+  if (potTap(wx, wy)) return true;
   if (P.tool === 'rod' && !SIGN_PLACE && !PLANT) { const tx = Math.floor(wx / T), ty = Math.floor(wy / T); if (isWater(tx, ty) && !villagerAt(wx, wy)) { castAt(tx, ty); return true; } }
   return _signTap(wx, wy);
 }; }
 { const _useFront = useFront; useFront = function () {
   if (REEL) return; if (FISHING) return void fishAct();
+  if (POT_PLACE) { const s = potFront(); return void (s ? potDrop(...s) : toast('Walk a little closer to the water')); }
   if (P.tool === 'rod' && !villagerInFront()) { const [px, py] = ptile(), d = FDIR[P.dir]; for (let i = 1; i <= 3; i++) { const hit = potAt(px + d[0] * i, py + d[1] * i); if (hit && AREA === 'island') return void potTap((px + d[0] * i + .5) * T, (py + d[1] * i + .5) * T); } return castFront(); }
   return _useFront();
 }; }
@@ -6161,7 +6189,7 @@ let craftTab = 'all';
 const craftList = id => { const seen = RECIPES.filter(r => !r.letter || vmailHas(r.letter)), named = CRAFT_GROUPS.flatMap(g => g[2]), g = CRAFT_GROUPS.find(g => g[0] === id), last = id === CRAFT_GROUPS[CRAFT_GROUPS.length - 1][0];
   return !g ? seen : seen.filter(r => g[2].includes(r.id) || (last && !named.includes(r.id))).sort((a, b) => canMake(b) - canMake(a)); }; // what you can make now comes first
 function craftCard(r) { const ok = canMake(r), pr = PRICE[r.out];
-  return `<div class="rec${ok ? ' ok' : ''}"><span class="slot rimg"><img class="px" alt="" src="${src(ITEMS[r.out][0])}"></span><div class="rtxt"><b>${esc(ITEMS[r.out][1])}${r.n > 1 ? ' x' + r.n : ''}</b>${pr ? ` <span class="small">sells for ${pr}</span>` : ''}<div class="ings">${Object.entries(r.need).map(([k, n]) => { const h = haveOf(k); return `<span class="ing${h >= n ? ' have' : ''}"><img class="px" alt="" src="${src(ingArt(k))}">${h}/${n} ${esc(ingName(k))}</span>`; }).join('')}</div><div class="small">${esc(r.note)}</div></div><button class="btn${ok ? '' : ' ghost'}" data-fx="make:${r.id}"${ok ? '' : ' disabled'}>Make</button></div>`; }
+  return `<div class="rec${ok ? ' ok' : ''}"><span class="slot rimg"><img class="px" alt="" src="${src(ITEMS[r.out][0])}"></span><div class="rtxt"><b>${esc(ITEMS[r.out][1])}${r.n > 1 ? ' x' + r.n : ''}</b>${pr ? ` <span class="small">sells for ${pr}</span>` : ''}<div class="ings">${Object.entries(r.need).map(([k, n]) => { const h = haveOf(k); return `<span class="ing${h >= n ? ' have' : ''}"><img class="px" alt="" src="${src(ingArt(k))}">${h}/${n} ${esc(ingName(k))}</span>`; }).join('')}</div><div class="small">${esc(r.note)}</div>${r.out === 'crabpot' && POCKET.crabpot > 0 ? '<button class="btn ghost" data-fx="pot">Put it in the sea</button>' : ''}</div><button class="btn${ok ? '' : ' ghost'}" data-fx="make:${r.id}"${ok ? '' : ' disabled'}>Make</button></div>`; }
 function craftDraw() {
   if (openPanel !== 'craft') return;
   const groups = CRAFT_GROUPS.filter(g => craftTab === 'all' || g[0] === craftTab).map(g => [g, craftList(g[0])]).filter(([, l]) => l.length);
