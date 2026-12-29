@@ -1814,7 +1814,7 @@ const VILLAGERS = [
     bio: 'the village shopkeeper, in her sixties: grey hair in a bun, little round glasses, sage apron. Brisk, kind, a bit nosy, knows everyone\'s business and loves a bargain. She runs the general store on Larkhaven\'s market square. She talked the couple into running an honesty-box farm stall, which now stands on the square among the villagers\' stalls, and is very proud of it; she likes to hear what sold.',
     lines: ['Morning, dears. Did Bram bring you over on the first ferry?', 'If you grow more than you can eat, put it out on your stall. Folk on the square love fresh veg.', 'Your stall sold a cabbage to the vicar. He was very pleased with it.', 'Bram says the fish are biting. Bram always says that.', 'That cottage has good bones. Needs love, that\'s all.'] },
   { id: 'bram', name: 'Bram', role: 'Fisherman', anchor: [79, 33], r: 4, seed: 23, gift: ['shell', 3],
-    bio: 'an old fisherman with a white beard, navy beanie and navy knit. Slow-spoken, dry humour, tells tall tales about the sea, quietly sentimental. Runs the little ferry between Larkhaven and the couple\'s island, and sells his catch at his stall on the market square.',
+    bio: 'an old fisherman with a white beard, navy beanie and navy knit. Slow-spoken, dry humour, tells tall tales about the sea, quietly sentimental. Runs the little ferry between Larkhaven and the couple\'s island, and sells his catch at his stall on the market square. He also buys fresh fish from the couple on the spot, up to 12 a day, for a bit less than their own stall gets.',
     lines: ['Tide\'s on the turn. Good time to sit and say nothing.', 'Caught a fish this big once. Well. This big.', 'You two remind me of me and my Edie, years back.', 'Mind the dock planks. Some of them have opinions.'] },
   { id: 'theo', name: 'Theo', role: 'Baker', anchor: [42, 31], r: 3, seed: 37, gift: ['apple', 3],
     bio: 'the village baker, early thirties, rolled linen sleeves and a flour-dusted white apron. Cheerful, energetic, always thinking about recipes, especially apple ones. Runs the bread stall on Larkhaven\'s market square and dreams about the apples from the couple\'s island orchard.',
@@ -2402,7 +2402,7 @@ function vTabDraw(c) {
   } else if (VTRADE[v.id] === 'build') body = `<p>Rowan builds the chicken coop and the barn on your island. Pick a spot, then bring coins, wood and stone.</p><p><button class="btn" id="vBuild">Plan a building</button></p>`;
   else if (VTRADE[v.id] === 'furn') body = `<p>Mabel sells furniture for the cottage. New pieces wait inside: press Decorate there to set them out.</p><p><button class="btn" id="vFurn">See the furniture</button></p>`;
   else { const w = STALL_WARES[VTRADE[v.id]];
-    body = `<p class="small">Paid from your shared purse: <b>${s.purse}</b> coins.</p><div class="grid">${w.items.map(([k, cc]) => `<button class="item" data-vbuy="${k}" data-cost="${cc}"${s.purse < cc ? ' disabled' : ''} aria-label="Buy ${esc(ITEMS[k][1])} for ${cc} coins"><img class="px" alt="" src="${src(ITEMS[k][0])}"><b>${cc}</b>${esc(ITEMS[k][1])}<span class="small">in pocket: ${POCKET[k] || 0}</span></button>`).join('')}</div><p class="small">Treats make good gifts.</p>`; }
+    body = `${v.id === 'bram' ? bramHtml() : ''}<p class="small">Paid from your shared purse: <b>${s.purse}</b> coins.</p><div class="grid">${w.items.map(([k, cc]) => `<button class="item" data-vbuy="${k}" data-cost="${cc}"${s.purse < cc ? ' disabled' : ''} aria-label="Buy ${esc(ITEMS[k][1])} for ${cc} coins"><img class="px" alt="" src="${src(ITEMS[k][0])}"><b>${cc}</b>${esc(ITEMS[k][1])}<span class="small">in pocket: ${POCKET[k] || 0}</span></button>`).join('')}</div><p class="small">Treats make good gifts.</p>`; }
   const said = c.log.filter(m => m.who === 'v').pop();
   $('#mBody').innerHTML = head + vTabsHtml(c) + body + (said && c.tab !== 'asks' && c.log.length > 1 ? `<div class="say v" style="margin-top:8px">${esc(said.text)}</div>` : '');
   vTabsBind(c);
@@ -2411,6 +2411,7 @@ function vTabDraw(c) {
     if (e.target.closest('#askGive')) { askGive(v); return drawTalk(); }
     const ab = e.target.closest('[data-abuy]'); if (ab && !ab.disabled) { buyAnimal(v, ab.dataset.abuy); return drawTalk(); }
     const hy = e.target.closest('[data-hay]'); if (hy && !hy.disabled) { const id = hy.dataset.hay; if (shopNow().purse < HAY_BUY.cost) return; shopWrite(d => { if (d.purse >= HAY_BUY.cost) d.purse -= HAY_BUY.cost; }); farmWrite(d => { d.hay = d.hay || {}; d.hay[id] = (d.hay[id] || 0) + HAY_BUY.n; }); sfx('coins'); toast(`Ned drops off ${HAY_BUY.n} hay at the ${FARMB[id].name.toLowerCase()}`); return drawTalk(); }
+    if (v.id === 'bram' && bramTap(e)) return drawTalk();
     if (e.target.closest('#vBuild')) { closeModal(); return openBuild(); }
     if (e.target.closest('#vFurn')) { closeModal(); return openFurnShop(); }
     const vb = e.target.closest('[data-vbuy]'); if (vb && !vb.disabled) { const k = vb.dataset.vbuy, cc = +vb.dataset.cost; if (shopNow().purse < cc) return toast('Not enough coins in the purse'); shopWrite(d => { if (d.purse >= cc) d.purse -= cc; }); give(k, 1); sfx('coins'); logEv('buy'); return drawTalk(); }
@@ -2430,16 +2431,33 @@ const STALL_WARES = { // [item, price]; who: the seller (villager id) or null fo
   treats: { trader: true, name: 'The dairy trader', items: [['cheese', 12], ['eggs', 15]] },
   tinker: { trader: true, name: 'The tinker', items: [['stone', 3], ['wood', 4], ['shell', 8]] },
 };
+// ---- Bram buys fish (Dec 29, Oliver's idea): coins on the spot for a bit less than the stall's best price, up to BRAM_MAX a day between the two
+// of you. They count towards the fish the village wants that day, so it is no way round the fair prices. Kept in the shop doc as day.n.bram.
+const BRAM_MAX = 12, bramPay = k => Math.max(1, Math.round(PRICE[k] * .75));
+const bramLeft = () => { const d = shopNow().day; return Math.max(0, BRAM_MAX - (d && d.d === mDay(now()) && d.n.bram || 0)); };
+const bramSpare = k => Math.max(0, (POCKET[k] || 0) - questList().reduce((n, [, a]) => n + (a.k === k ? a.n : 0), 0)); // "sell all" keeps what a quest needs
+function bramAll() { let left = bramLeft(); const l = []; for (const k of fishOwned().reverse()) { const n = Math.min(left, bramSpare(k)); if (n) l.push([k, n]); left -= n; } return l; } // dearest first
+function bramHtml() {
+  const l = fishOwned(), left = bramLeft(), all = bramAll(), n = all.reduce((a, q) => a + q[1], 0), c = all.reduce((a, [k, m]) => a + bramPay(k) * m, 0);
+  return `<h3>Sell your fish</h3><p class="small">${left ? `Bram pays on the spot, a little less than your stall. He'll take ${left} more today.` : 'Bram has all the fish he can sell today. Your stall still takes them.'}</p>` + (l.length ? `<div class="grid">${l.map(k => `<button class="item" data-bsell="${k}"${left ? '' : ' disabled'} aria-label="Sell 1 ${esc(ITEMS[k][1].toLowerCase())} for ${bramPay(k)} coins"><img class="px" alt="" src="${src(ITEMS[k][0])}"><b>${bramPay(k)}</b>${esc(ITEMS[k][1])}<span class="small">in pocket: ${POCKET[k]}</span></button>`).join('')}</div>${n > 1 ? `<p><button class="btn" id="bramAll">Sell ${n} fish for ${c} coins</button></p>` : ''}` : '<p class="empty">No fish in your pocket yet.</p>');
+}
+function bramTap(e) {
+  const b = e.target.closest('[data-bsell]'), all = e.target.closest('#bramAll'); if (!(b && !b.disabled) && !all) return false;
+  const l = all ? bramAll() : bramLeft() && POCKET[b.dataset.bsell] > 0 ? [[b.dataset.bsell, 1]] : []; if (!l.length) return true;
+  let n = 0, c = 0; for (const [k, m] of l) { POCKET[k] -= m; if (!POCKET[k]) delete POCKET[k]; n += m; c += bramPay(k) * m; } savePocket();
+  const t = now(); shopWrite(d => { d.purse += c; for (let i = 0; i < n; i++) demandCount(d, l[0][0], t); d.day.n.bram = (d.day.n.bram || 0) + n; });
+  sfx('coins'); logEv('bram'); toast(`Bram bought ${n > 1 ? n + ' fish' : 'your ' + ITEMS[l[0][0]][1].toLowerCase()}. +${c} coins`); return true;
+}
 function openStall(id) {
   const w = STALL_WARES[id]; if (!w) return;
   if (w.trader && !isMarketDay()) return toast(`${w.name} only comes on market days: Wednesday and Saturday.`);
   const seller = w.who && VBY[w.who], away = seller && !seller.here;
   const draw = () => {
     const s = shopNow();
-    $('#mBody').innerHTML = `<p class="small">${away ? `${seller.name} is away from the stall, so it's an honesty box today. ` : w.trader ? 'Market day! ' : ''}Paid from your shared purse: <b>${s.purse}</b> coins.</p>
+    $('#mBody').innerHTML = `${id === 'fish' && !away ? bramHtml() : ''}<p class="small">${away ? `${seller.name} is away from the stall, so it's an honesty box today. ` : w.trader ? 'Market day! ' : ''}Paid from your shared purse: <b>${s.purse}</b> coins.</p>
       <div class="grid">${w.items.map(([k, c]) => `<button class="item" data-buy="${k}" data-cost="${c}"${s.purse < c ? ' disabled' : ''} aria-label="Buy ${esc(ITEMS[k][1])} for ${c} coins"><img class="px" alt="" src="${src(ITEMS[k][0])}"><b>${c}</b>${esc(ITEMS[k][1])}<span class="small">in pocket: ${POCKET[k] || 0}</span></button>`).join('')}</div>
       <p class="small">Treats make good gifts: chat with a villager and give them one, once a day. Wood and stone are for building fences.</p>`;
-    $('#mBody').onclick = e => { const b = e.target.closest('[data-buy]'); if (!b || b.disabled) return; const k = b.dataset.buy, c = +b.dataset.cost; if (shopNow().purse < c) return toast('Not enough coins in the purse');
+    $('#mBody').onclick = e => { if (id === 'fish' && bramTap(e)) return draw(); const b = e.target.closest('[data-buy]'); if (!b || b.disabled) return; const k = b.dataset.buy, c = +b.dataset.cost; if (shopNow().purse < c) return toast('Not enough coins in the purse');
       shopWrite(d => { if (d.purse < c) return; d.purse -= c; }); give(k, 1); sfx('coins'); logEv('buy'); draw(); };
   };
   modal(w.name, '', 'stall'); draw();
@@ -3965,7 +3983,7 @@ function jobsStart() {
 
 // first-run guide (Dec 14): a small bobbing arrow over where the current job happens, when that's in this area
 function jobTarget() {
-  const j = jobNext(); if (!j || isRoom()) return null; const isl = AREA === 'island', vil = AREA === 'village';
+  const fr = jobFree()[0], j = fr ? fr.j || { id: fr.v ? 'ask' : '' } : jobNext(); if (!j || isRoom()) return null; const isl = AREA === 'island', vil = AREA === 'village';
   const plot = f => { if (!isl) return null; for (const k in PLOTS) { const i = plotInfo(PLOTS[k]); if (f(PLOTS[k], i)) { const [x, y] = k.split('_').map(Number); return [(x + .5) * T, y * T + 2]; } } return null; };
   const obj = (id, dy = 0) => { const o = OBJ_BY[id]; if (!o) return null; const im = IMG[objState(o).k]; return [o.x, o.y - (im ? im.height : 16) - 2 + dy]; };
   const farm = () => isl ? [((FARM.x0 + FARM.x1) / 2 + .5) * T, (FARM.y0 + 1) * T] : null;
@@ -3975,6 +3993,9 @@ function jobTarget() {
     case 'dig': return farm();
     case 'plant': return plot((p, i) => p.t && !i) || farm();
     case 'water': return plot((p, i) => i && !i.wet && !i.ready && !i.dead) || null;
+    case 'oak': if (vil) return obj('wr-oak'); if (!isl) return null; { const d = FERRY_DOCK.island; return [(d.tx + FERRY_PLANK + .5) * T, d.ty * T - 4]; }
+    case 'slide': return AREA === 'woods' ? obj('wr-slide') : null;
+    case 'ask': if (vil) return fr.v.here && fr.v.x != null ? [fr.v.x, fr.v.y - 46] : null; if (!isl) return null; { const d = FERRY_DOCK.island; return [(d.tx + FERRY_PLANK + .5) * T, d.ty * T - 4]; }
     case 'ferry': if (!isl) return null; { const d = FERRY_DOCK.island; return [(d.tx + FERRY_PLANK + .5) * T, d.ty * T - 4]; }
     case 'mabel': { if (!vil) return null; const v = VILLAGERS.find(v => v.id === 'mabel'); return v && v.here && v.x != null ? [v.x, v.y - 34] : null; }
     case 'cottage': if (isl) return obj('rp-cottage'); return vil ? obj('stall') : null;
@@ -3993,26 +4014,66 @@ function drawJobArrow(T0) {
 }
 const shown = el => window.ISL_I18N ? ISL_I18N.read(el) : el.textContent; // the English the game wrote there, whatever language is on screen (i18n.js)
 function renderJob() {
-  const el = $('#job'); if (!el) return; const j = jobNext();
+  const el = $('#job'); if (!el) return; const j = jobNext(), f = $('#jobFree'), fr = j && jobFree()[0]; f.hidden = !fr;
+  if (fr) { const t = freeText(fr), sp = f.querySelector('span'); if (shown(sp) !== t) sp.textContent = t; }
   if (!j) { el.hidden = true; return; } el.hidden = false;
-  const txt = j.text + (j.n > 1 ? ` (${jobCount(j)}/${j.n})` : '');
+  const txt = jobText(j);
   if (shown(el) !== txt) el.textContent = txt;
 }
+const jobText = j => j.text + (j.n > 1 ? ` (${jobCount(j)}/${j.n})` : '');
+// ---- something free to do meanwhile (Dec 29, Oliver): the job on screen could sit on "Mend the cottage" for days, while the oak that opens
+// half the world waited unseen further down the list. When that job has to wait (coins, building, growing, the evening), a second line shows
+// something you can do now without coins: a villager's ask, or the first other job that doesn't have to wait.
+const JOB_COINS = { cottage: 1, coop: 1, boat: 1, barn: 1, bridge: 1, woodcot: 1, ourshop: 1 };
+function jobWaits(j) {
+  const s = shopNow(), ripe = k => Object.values(PLOTS).some(p => p.crop === k && (plotInfo(p) || {}).ready), any = Object.keys(FARMD.a).length > 0;
+  if (JOB_COINS[j.id]) { const c = (RP[j.id] || FARMB[j.id] || PROJECTS.find(p => p.id === j.id)).cost; return !!s.done[j.id] || (RP[j.id] && !rpOpen(j.id)) || s.purse + ((s.plots[j.id] || {}).coins || 0) < c; }
+  switch (j.id) {
+    case 'cabbage': return !ripe('cabbage'); case 'moonfl': return !evening() || !ripe('moonflower');
+    case 'hen': return fbState('coop') !== 'done' || s.purse < AKIND.hen.cost; case 'pet': case 'eggs': case 'animal3': return !any;
+    case 'net': case 'mallow': case 'moths5': return !evening(); case 'fallstar': return !darkNow();
+    case 'cove': case 'star1': case 'stars7': return !pjDone('boat'); case 'slide': return !wrOakDone() && !pjDone('bridge');
+    case 'ore': case 'mine': return !wrSlideDone(); case 'tool': case 'tools3': return !wrSlideDone() || s.purse < 150; case 'sell10': return !pjDone('ourshop');
+  }
+  return false;
+}
+let freeMemo = null;
+function freeIdeas() { // things that aren't jobs and mostly pay nothing (Oliver: "what should I be doing when not selling?")
+  const l = [], t = now(), other = partnerUid() !== '-', by = (L, k) => L.some(q => q.from === ME.uid && t - q.at < k * DAY);
+  const st = SCNS.find(q => !stoWait(q, t)); if (st) l.push({ v: VBY[st.v], text: `${VBY[st.v].name} in Larkhaven has something to tell you` });
+  if (other && PART) l.push({ text: 'Sit on a bench together and watch the sky' });
+  if (!(FISHD.wk[weekOf(t)] || {})[ME.uid]) l.push({ text: "Catch something for this week's fishing contest" });
+  if (other && !by(GIFTS, 2)) l.push({ text: `Leave ${partnerName()} a present on the doorstep` });
+  if (other && !by(LETTERS, 2)) l.push({ text: `Write ${partnerName()} a note for the mailbox` });
+  l.push({ text: 'Make the island yours: paths, fences and pieces for the garden' }); return l;
+}
+function jobFree() { // [{ j }, { v, a } or { text }], best first; empty while the job on screen can be got on with
+  const t = Date.now(); if (freeMemo && t - freeMemo.t < 900 && freeMemo.d === JOBD) return freeMemo.l; const nx = jobNext(); let l = [];
+  if (nx && jobWaits(nx)) {
+    const both = !!PART || partnerUid() === '-', eve = ['net', 'mallow', 'moths5', 'fallstar'], free = JOBS.filter(j => j !== nx && !JOBD.done[j.id] && !jobWaits(j)).map(j => ({ j }));
+    const asks = VILLAGERS.map(v => ({ v, a: vAskOpen(v) })).filter(q => q.a && (!(ASKS.acc || {})[q.a.key] || (POCKET[q.a.k] || 0) >= q.a.n)).sort((x, y) => ((POCKET[y.a.k] || 0) >= y.a.n) - ((POCKET[x.a.k] || 0) >= x.a.n)); // ones on your quest list only once you have what they need
+    const rank = q => q.text ? q.v ? 1.5 : 5 : q.v ? 2 : q.j.id === 'oak' ? both ? 0 : 3 : q.j.id === 'slide' ? 0 : eve.includes(q.j.id) ? 1 : 4;
+    l = [...asks, ...free, ...freeIdeas()].map((q, i) => [rank(q), i, q]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(q => q[2]);
+  }
+  freeMemo = { t, d: JOBD, l }; return l;
+}
+const freeText = q => q.text || (q.j ? jobText(q.j) : (POCKET[q.a.k] || 0) >= q.a.n ? `Take ${manyOf(q.a.k, q.a.n)} to ${q.v.name} in Larkhaven` : `${q.v.name} in Larkhaven would like ${manyOf(q.a.k, q.a.n)}`);
+const freeHtml = () => { const n = { j: 0, a: 0, t: 0 }, most = { j: 2, a: 2, t: 4 }, l = jobFree().filter(q => { const k = q.text ? 't' : q.j ? 'j' : 'a'; return n[k]++ < most[k]; }); return l.length ? `<h3>Free to do now</h3><ul class="jobs free">${l.map(q => `<li${q.j ? ` role="button" tabindex="0" data-job="${q.j.id}"` : ''}><span>${q.j ? '&#9656;' : q.text ? '&middot;' : '!'}</span><div><b>${esc(freeText(q))}</b></div>${(q.j ? q.j.r : q.a && q.a.reward) ? `<i>${q.j ? q.j.r : q.a.reward}</i>` : ''}</li>`).join('')}</ul>` : ''; };
 let jobsRedraw = null;
 let chapOpen = null; // which chapter is unfolded in the list
 function openJobs() {
   const draw = () => { const nx = jobNext(), cur = CHAPS.find(c => c.jobs.some(id => !JOBD.done[id])), on = chapOpen || (nx && CHAPS.find(c => c.jobs.includes(nx.id)) || cur || CHAPS[0]).id;
     const li = j => { const d = JOBD.done[j.id], c = jobCount(j); return `<li class="${d ? 'done' : j === nx ? 'now' : ''}"${d || j === nx ? '' : ` role="button" tabindex="0" data-job="${j.id}"`}><span>${d ? '&#10003;' : j === nx ? '&#9656;' : '&middot;'}</span><div><b>${esc(j.text)}</b>${!d && j.n > 1 ? ` <span class="small">${c}/${j.n}</span>` : ''}${d ? ` <span class="small">${esc(d.by === ME.uid ? 'you' : nameOf(d.by))}</span>` : ''}</div>${j.r ? `<i>${j.r}</i>` : ''}</li>`; };
-    $('#mBody').innerHTML = `<p class="small">Goals for the two of you, a chapter at a time. Do them in any order: tap one to keep it on screen. Each puts coins in the shared purse, and finishing a chapter adds a bonus.</p>` + CHAPS.map((c, i) => {
+    $('#mBody').innerHTML = `<p class="small">Goals for the two of you, a chapter at a time. Do them in any order: tap one to keep it on screen. Each puts coins in the shared purse, and finishing a chapter adds a bonus.</p>${freeHtml()}` + CHAPS.map((c, i) => {
       const n = c.jobs.filter(id => JOBD.done[id]).length, all = n === c.jobs.length, o = c.id === on, im = IMG[c.pic];
       return `<div class="chap${all ? ' all' : ''}"><button class="chapH" data-chap="${c.id}" aria-expanded="${o}">${im ? `<img class="px" alt="" src="${src(c.pic)}">` : ''}<span><b>${i + 1}. <bdi>${esc(c.name)}</bdi></b><small>${all ? 'Finished' : `${n} of ${c.jobs.length} done`}</small></span><i>${all ? '&#10003;' : '+' + c.r}</i></button>${o ? `<ul class="jobs">${[...c.jobs].sort((a, b) => !!JOBD.done[a] - !!JOBD.done[b]).map(id => li(JOBS.find(j => j.id === id))).join('')}</ul>` : ''}</div>`; }).join(''); };
   chapOpen = null; modal('Island jobs', '', 'jobs', () => { jobsRedraw = null; }); jobsRedraw = draw; draw();
   $('#mBody').onclick = e => { const h = e.target.closest('[data-chap]'), l = e.target.closest('[data-job]');
     if (h) { chapOpen = h.getAttribute('aria-expanded') === 'true' ? '-' : h.dataset.chap; sfx('pop'); draw(); const b = $(`[data-chap="${h.dataset.chap}"]`); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); } }
-    else if (l) { isleSet('isl-job', l.dataset.job); sfx('pop'); renderJob(); draw(); } };
+    else if (l) { isleSet('isl-job', l.dataset.job); freeMemo = null; sfx('pop'); renderJob(); draw(); } };
   $('#mBody').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.job) { e.preventDefault(); e.target.click(); } };
 }
-$('#job').onclick = openJobs;
+$('#job').onclick = $('#jobFree').onclick = openJobs;
 
 // ============================================================ farm animals (Dec 14): the east meadow's coop, barn and pasture
 // The meadow (see meadowD) holds a fenced pasture. The coop and barn are island projects paid at the stall (or at their
@@ -4592,7 +4653,7 @@ function evText(e) { const n = e.n || 1, c = e.crop, s = n > 1 ? 's' : '';
   return ({ water: `watered ${n} crop${s}`, plant: `planted ${n} ${c || 'seed'}${s}`, harvest: `harvested ${n} ${c || 'crop'}${s}`, till: `dug ${n} patch${n > 1 ? 'es' : ''} of soil`, chop: `chopped ${n} tree${s}`,
     mine: `broke ${n} rock${s}`, weed: `pulled ${n} weed${s}`, fence: `put up ${n} fence piece${s}`, buy: `bought ${n} thing${s} at the market`, gift: 'gave a villager a gift', letter: 'wrote you a letter',
     chest: 'put things in the shared chest', stock: 'put produce out on the stall', collect: "emptied the stall's coin tin", project: 'paid for an island project', produce: 'collected from the animals',
-    animal: 'welcomed a new animal', pet: 'petted the animals', apple: 'picked apples', clear: 'cleared stumps or plants' })[e.k] || null; }
+    animal: 'welcomed a new animal', pet: 'petted the animals', apple: 'picked apples', clear: 'cleared stumps or plants', bram: 'sold fish to Bram' })[e.k] || null; }
 function latelyHtml() {
   const ev = [];
   for (const e of LOG) { const t = evText(e); if (t) ev.push({ t: e.t, by: e.by, s: t }); }
@@ -5376,7 +5437,7 @@ function barPop(i, html, tap, cls = '') { // a little panel above slot i
   const d = document.createElement('div'); d.id = 'barPick'; d.className = 'panel ' + cls; d.setAttribute('role', 'menu'); d.innerHTML = html;
   $('#hint').textContent = ''; $('#hud').appendChild(d); const r = slot.getBoundingClientRect(), end = ($('#br').getBoundingClientRect().left || innerWidth) - 6; d.style.maxWidth = end - 6 + 'px'; const w = d.offsetWidth;
   d.style.left = Math.max(6, Math.min(end - w, r.left + r.width / 2 - w / 2)) + 'px'; d.style.bottom = (innerHeight - bar.getBoundingClientRect().top + 6) + 'px';
-  d.style.maxHeight = Math.max(120, bar.getBoundingClientRect().top - 12 - Math.max(...['#pocketBtn', '#micBtn', '#job'].map(q => $(q) ? $(q).getBoundingClientRect().bottom : 0))) + 'px'; // a full seed bag scrolls instead of covering the buttons at the top
+  d.style.maxHeight = Math.max(120, bar.getBoundingClientRect().top - 12 - Math.max(...['#pocketBtn', '#micBtn', '#job', '#jobFree'].map(q => $(q) ? $(q).getBoundingClientRect().bottom : 0))) + 'px'; // a full seed bag scrolls instead of covering the buttons at the top
   d.onclick = tap;
 }
 function closeBarPick() { const d = $('#barPick'); if (d) d.remove(); }
@@ -9064,8 +9125,8 @@ Object.assign(JOBPIC, { net: 'night/net', mallow: 'night/mallow-done', moonfl: '
 // landslide, the woodland cottage, our shop, the mine or the telescope. f reads how far along the island is, so older progress counts.
 const built = id => () => SHOP && SHOP.done && SHOP.done[id] ? 1 : 0;
 JOBS.push(
-  { id: 'oak', n: 1, f: () => WRD.oak ? 1 : 0, text: 'Lift the fallen oak on Meadow Road together', r: 40 },
-  { id: 'slide', n: 1, f: () => WRD.slide.t ? 1 : 0, text: 'Clear the landslide with wood and stone (end of Meadow Road)', r: 80 },
+  { id: 'oak', n: 1, f: () => WRD.oak ? 1 : 0, text: 'Lift the fallen oak together (north end of Larkhaven)', r: 40 },
+  { id: 'slide', n: 1, f: () => WRD.slide.t ? 1 : 0, text: 'Clear the landslide with wood and stone (north end of Bramble Wood)', r: 80 },
   { id: 'cove', n: 1, f: () => SEEN.d.a && SEEN.d.a.cove && Object.keys(SEEN.d.a.cove).length ? 1 : 0, text: 'Row out to Lighthouse Cove', r: 30 },
   { id: 'star1', n: 1, f: () => Object.keys(STARD).length, text: 'Find a star picture with the telescope up the lighthouse', r: 40 },
   { id: 'woodcot', n: 1, f: built('woodcot'), text: 'Mend the woodland cottage in Bramble Wood', r: 0 },
