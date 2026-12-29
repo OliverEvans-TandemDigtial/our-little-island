@@ -37,5 +37,6 @@ exports.STARTS = {
 // [screen, button]: a tap that rightly changes nothing you can see, or a button that is meant to be covered
 exports.QUIET = [
   [/^hud/, /^#emoBtn$/], // while its own panel is open, the smiley sits under it on short screens. A tap anywhere else closes the panel
+  [/^gh "Your greenhouse"/, /^#ghSave$/], // saving the same name twice in a row: the second "Saved" note is left out on purpose
 ];
 for (const r of ['cottage', 'boat', 'woodcot', 'ourshop', 'mine']) exports.SCREENS['repair-' + r] = `openRepair('${r}')`;

@@ -1,5 +1,5 @@
 // Opens every screen in the game, taps every button on it the way a finger would, and fails if a button breaks, does nothing or is covered up.
-// New windows that a tap opens are searched too. Run: node buttons.js [only this screen] (see README.md)
+// New windows that a tap opens are searched too. Run: node buttons.js [only these screens, with commas between] (see README.md)
 const L = require('./lib.js'), { SCREENS, STARTS, QUIET } = require('./screens.js');
 const only = process.argv[2], ALL = !!process.env.ALL, WORKERS = +process.env.WORKERS || Math.max(2, Math.min(4, require('os').cpus().length));
 const [PART, OF] = (process.env.SHARD || '1/1').split('/').map(Number); // SHARD=2/4 does the second quarter, to share the work between machines
@@ -36,9 +36,9 @@ const IN_PAGE = () => {
   };
 };
 // put the island back as it was, without the wait of loading it again
-const RESET = `(()=>{const f=[()=>{HOUR_TEST=null;if(ARRIVE)arrEnd(true)},()=>tutEnd(true),()=>decoClose(),()=>placeEnd(),()=>{SIGN_PLACE=false},()=>plantStop(),()=>{GPLACE=null;GDIR=0;garBar()},()=>looseStop(),()=>closeBarPick(),()=>bagClose(),()=>brClose(),()=>{if(P.seat)homeStand()},()=>{for(let i=0;i<4&&openPanel;i++){onClose=null;closeModal()}},
+const RESET = `(()=>{const f=[()=>{HOUR_TEST=null;if(ARRIVE)arrEnd(true)},()=>{if(STO)storyEnd()},()=>tutEnd(true),()=>decoClose(),()=>placeEnd(),()=>{SIGN_PLACE=false},()=>plantStop(),()=>{GPLACE=null;GDIR=0;garBar()},()=>looseStop(),()=>closeBarPick(),()=>bagClose(),()=>brClose(),()=>{if(P.seat)homeStand()},()=>{for(let i=0;i<4&&openPanel;i++){onClose=null;closeModal()}},
 ()=>{const g=$('#islPanel');if(g)g.remove()},()=>{toastBox.innerHTML='';toastLast='';CHEER=null;($('#cheer')||{}).innerHTML=''},()=>{P.tasks=[];P.path=null;P.hold=null;P.emote=null;P.hugT=0;P.busy=0;P.pushT=0;P.kissT=0;DSEQ=null},
-()=>{for(const k in ITEMS)POCKET[k]=20},()=>{SHOP.purse=90000},()=>{bagTab='all';menuTab='island';boardTab='list'},()=>{settings.controls='tap';settings.sound=true},()=>{if(AREA!=='island'){useArea('island');P.x=(DOOR_X+.5)*T;P.y=(DOOR_Y+1.6)*T}},()=>{ISL_I18N.lang==='it'&&ISL_I18N.set&&ISL_I18N.set('en')}];
+()=>{for(const k in ITEMS)POCKET[k]=20},()=>{SHOP.purse=90000},()=>{if(STORY.bar)storySave({bar:''});barFit();renderBar()},()=>{if(clockMode()!=='real')setClock('real')},()=>{bagTab='all';menuTab='island';boardTab='list'},()=>{settings.controls='tap';settings.sound=true},()=>{if(AREA!=='island'){useArea('island');P.x=(DOOR_X+.5)*T;P.y=(DOOR_Y+1.6)*T}},()=>{ISL_I18N.lang==='it'&&ISL_I18N.set&&ISL_I18N.set('en')}];
 const bad=[];for(const x of f)try{x()}catch(e){bad.push(e.message)}return bad.join('; ')})()`;
 
 async function step({ g, loads }, s) { const a = await g.evaluate(([k, n]) => __T.aim(k, n), s); if (!a || a.bad) return false; await L.tap(g, a.x, a.y); await g.waitForTimeout(350); return g.loads === loads; }
@@ -83,7 +83,7 @@ async function run(ctx, job, queue) {
 
 (async () => {
   const t0 = Date.now(), site = await L.serve();
-  const queue = [...Object.keys(STARTS).map(s => ({ screen: s, start: true, path: [] })), ...Object.keys(SCREENS).map(s => ({ screen: s, path: [] }))].filter((j, i) => only ? j.screen === only : i % OF === PART - 1); let busy = 0;
+  const queue = [...Object.keys(STARTS).map(s => ({ screen: s, start: true, path: [] })), ...Object.keys(SCREENS).map(s => ({ screen: s, path: [] }))].filter((j, i) => only ? only.split(',').includes(j.screen) : i % OF === PART - 1); let busy = 0;
   await Promise.all(Array.from({ length: Math.min(WORKERS, only ? 2 : 99) }, async () => {
     const ctx = { b: await L.launch(), site };
     while (queue.length || busy) { for (let i = queue.length; i--;) if (queue[i].sees && !isNew(queue[i].sees)) queue.splice(i, 1);
