@@ -28,7 +28,7 @@ const IN_PAGE = () => {
     // everything a working button could change. Clocks and moving pictures are left out, or every button would look alive
     snap: () => {
       const q = s => { const e = document.querySelector(s); return e ? e.className + '|' + e.hidden + '|' + e.style.cssText + '|' + e.innerHTML : ''; };
-      const ui = ['#modal', '#title', '#toast', '#hint', '#bar', '#barPick', '#toolBag', '#br', '#brPop', '#placeBar', '#garBar', '#looseBar', '#deco', '#tut', '#zoom', '#vcBox', '#islPanel', '#instPanel', '#tr', '#gift', '#arr', '#reel'].map(q).join('~').replace(/\d+ (s|min|sec|seconds?) ago/g, '');
+      const ui = ['#modal', '#title', '#toast', '#hint', '#bar', '#barPick', '#toolBag', '#br', '#brPop', '#placeBar', '#garBar', '#looseBar', '#potBar', '#putBar', '#deco', '#tut', '#zoom', '#vcBox', '#islPanel', '#instPanel', '#tr', '#gift', '#arr', '#reel'].map(q).join('~').replace(/\d+ (s|min|sec|seconds?) ago/g, '');
       const val = [...document.querySelectorAll('input,textarea')].map(i => i.value).join('|');
       let g = ''; try { g = __dev(`JSON.stringify([settings,P.tool,P.emote&&P.emote.t,P.hugT,P.pushT,P.kissT,P.hold,P.netT,Math.round(Z*20),AREA,!!DSEQ,travelling,POCKET,openPanel,!!DECO&&DECO.sel,!!PLACE,PLOTS.length,!!SIGN_PLACE,particles.length>0&&particles[0].t])`); } catch (e) { }
       return ui + val + g + window.__asks + location.href + JSON.stringify(ISL_I18N && document.documentElement.lang);
@@ -36,7 +36,7 @@ const IN_PAGE = () => {
   };
 };
 // put the island back as it was, without the wait of loading it again
-const RESET = `(()=>{const f=[()=>{HOUR_TEST=null;if(ARRIVE)arrEnd(true)},()=>{if(STO)storyEnd()},()=>tutEnd(true),()=>decoClose(),()=>placeEnd(),()=>{SIGN_PLACE=false},()=>plantStop(),()=>{GPLACE=null;GDIR=0;garBar()},()=>looseStop(),()=>closeBarPick(),()=>bagClose(),()=>brClose(),()=>{if(P.seat)homeStand()},()=>{for(let i=0;i<4&&openPanel;i++){onClose=null;closeModal()}},
+const RESET = `(()=>{const f=[()=>{HOUR_TEST=null;if(ARRIVE)arrEnd(true)},()=>{if(STO)storyEnd()},()=>tutEnd(true),()=>decoClose(),()=>placeEnd(),()=>{SIGN_PLACE=false},()=>plantStop(),()=>{GPLACE=null;GDIR=0;garBar()},()=>looseStop(),()=>potStop(),()=>closeBarPick(),()=>bagClose(),()=>brClose(),()=>{if(P.seat)homeStand()},()=>{for(let i=0;i<4&&openPanel;i++){onClose=null;closeModal()}},
 ()=>{const g=$('#islPanel');if(g)g.remove()},()=>{toastBox.innerHTML='';toastLast='';CHEER=null;($('#cheer')||{}).innerHTML=''},()=>{P.tasks=[];P.path=null;P.hold=null;P.emote=null;P.hugT=0;P.busy=0;P.pushT=0;P.kissT=0;DSEQ=null},
 ()=>{for(const k in ITEMS)POCKET[k]=20},()=>{SHOP.purse=90000},()=>{if(STORY.bar)storySave({bar:''});barFit();renderBar()},()=>{if(clockMode()!=='real')setClock('real')},()=>{bagTab='all';menuTab='island';boardTab='list'},()=>{settings.controls='tap';settings.sound=true},()=>{if(AREA!=='island'){useArea('island');P.x=(DOOR_X+.5)*T;P.y=(DOOR_Y+1.6)*T}},()=>{ISL_I18N.lang==='it'&&ISL_I18N.set&&ISL_I18N.set('en')}];
 const bad=[];for(const x of f)try{x()}catch(e){bad.push(e.message)}return bad.join('; ')})()`;

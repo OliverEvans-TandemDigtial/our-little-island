@@ -20,6 +20,8 @@ node digup.js                 # a minute: plants seeds and takes them out again 
 node loose.js                 # under a minute: moves a barrel and the bench, puts things away and gets them back
 node bond.js                  # under a minute: strokes a cow, gives it a treat, walks with it and collects golden milk
 node toolbar.js              # under a minute: swaps tools between the bar and the tool bag at three screen sizes
+node pots.js                 # under a minute: puts crab pots in the sea, empties one and lifts one out
+node pocket.js               # under a minute: uses everything in the Pocket that has a use-by-hand button
 ```
 
 They use a pretend save, never a real island.
@@ -34,6 +36,8 @@ They use a pretend save, never a real island.
 - **loose.js**: moves things that stand about on the island, puts one away, takes it out of Build again, and opens the game again to see that it all stayed.
 - **bond.js**: strokes a cow in the pasture, gives it a treat, goes for a walk with it, takes its present and collects golden milk.
 - **toolbar.js**: swaps tools between the bar and the tool bag by tapping and dragging, follows the glow to the rod, the pickaxe and the moth net, catches a moth and checks the bar is saved.
+- **pots.js**: puts crab pots in the sea by tapping the water, from the Pocket and from Make things, empties a full one and lifts one out, on a phone and on a computer.
+- **pocket.js**: presses the button in the Pocket on every kind of thing you use by hand (seeds, compost, signs, saplings, lanterns, garden ornaments, the net) and puts it down or plants it by tapping. A new item to put down belongs here.
 
 ## When you change the game
 
