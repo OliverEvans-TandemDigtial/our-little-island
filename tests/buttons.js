@@ -28,7 +28,7 @@ const IN_PAGE = () => {
     // everything a working button could change. Clocks and moving pictures are left out, or every button would look alive
     snap: () => {
       const q = s => { const e = document.querySelector(s); return e ? e.className + '|' + e.hidden + '|' + e.style.cssText + '|' + e.innerHTML : ''; };
-      const ui = ['#modal', '#title', '#toast', '#hint', '#bar', '#barPick', '#toolBag', '#br', '#brPop', '#placeBar', '#garBar', '#looseBar', '#potBar', '#deco', '#tut', '#zoom', '#vcBox', '#islPanel', '#instPanel', '#tr', '#gift', '#arr', '#reel'].map(q).join('~').replace(/\d+ (s|min|sec|seconds?) ago/g, '');
+      const ui = ['#modal', '#title', '#toast', '#hint', '#bar', '#barPick', '#toolBag', '#br', '#brPop', '#placeBar', '#garBar', '#looseBar', '#potBar', '#putBar', '#deco', '#tut', '#zoom', '#vcBox', '#islPanel', '#instPanel', '#tr', '#gift', '#arr', '#reel'].map(q).join('~').replace(/\d+ (s|min|sec|seconds?) ago/g, '');
       const val = [...document.querySelectorAll('input,textarea')].map(i => i.value).join('|');
       let g = ''; try { g = __dev(`JSON.stringify([settings,P.tool,P.emote&&P.emote.t,P.hugT,P.pushT,P.kissT,P.hold,P.netT,Math.round(Z*20),AREA,!!DSEQ,travelling,POCKET,openPanel,!!DECO&&DECO.sel,!!PLACE,PLOTS.length,!!SIGN_PLACE,particles.length>0&&particles[0].t])`); } catch (e) { }
       return ui + val + g + window.__asks + location.href + JSON.stringify(ISL_I18N && document.documentElement.lang);
