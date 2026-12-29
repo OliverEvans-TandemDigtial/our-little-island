@@ -2038,6 +2038,8 @@ const PRICE = { eggs: 12, milk: 25, wool: 35, carrot: 5, potato: 8, cabbage: 24,
 // 1. The village only wants so much of one thing: each game day the first 8 of a kind sell at full price, the next 6 at 70%,
 //    the rest at 40%. All raw fish count as one kind. Kept in the shop doc as day { d, n: { kind: sold } }, so both devices agree.
 // 2. Each player keeps up to 12 fish a game day. After that you can fish on for the journal and the contest, but they go back.
+//    Fish for a quest on your list don't use up the 12 (Dec 29), see questFish. They are counted per quest in kept[uid].q, so
+//    selling them and catching more is no way round the limit.
 const DEMAND = [8, 6], KEEP_FISH = 12;
 const demandKind = k => typeof FISH === 'object' && FISH[k] ? 'fish' : MADE_KIND[k] || k; // jars, bottles and dried things each count as one kind
 const demandCut = n => n < DEMAND[0] ? 1 : n < DEMAND[0] + DEMAND[1] ? .7 : .4;
@@ -2045,7 +2047,12 @@ const demandSold = (s, k, t) => s.day && s.day.d === mDay(t) ? s.day.n[demandKin
 const stallPrice = (s, k, t = now()) => Math.max(1, Math.round(PRICE[k] * demandCut(demandSold(s, k, t))));
 function demandCount(s, k, t) { const d = mDay(t); if (!s.day || s.day.d !== d) s.day = { d, n: {} }; const g = demandKind(k); s.day.n[g] = (s.day.n[g] || 0) + 1; }
 const fishKept = () => { const f = (FISHD.kept || {})[ME.uid]; return f && f.d === mDay(now()) ? f.n : 0; };
-const fishKeep = (d, by) => { const d0 = mDay(now()), f = (d.kept = d.kept || {})[by]; d.kept[by] = { d: d0, n: (f && f.d === d0 ? f.n : 0) + 1 }; };
+const fishKeep = (d, by, quest) => { const d0 = mDay(now()), f = (d.kept = d.kept || {})[by], c = f && f.d === d0 ? f : { n: 0 }, q = { ...(c.q || {}) }; if (quest) q[quest] = (q[quest] || 0) + 1; d.kept[by] = { d: d0, n: c.n + (quest ? 0 : 1), q }; };
+const questFish = k => { // the accepted quest this fish would be kept for, or null once you hold enough or have had that many today
+  const as = questList().map(([v, a]) => ({ ...a, v })).filter(a => a.k === k), f = (FISHD.kept || {})[ME.uid], q = f && f.d === mDay(now()) && f.q || {};
+  return (POCKET[k] || 0) < as.reduce((n, a) => n + a.n, 0) && as.find(a => (q[a.key] || 0) < a.n) || null; };
+const questFishAll = () => FISH_LIST.map(f => questFish(f.k)).filter(Boolean);
+const fishWhere = k => !FISH[k] ? '' : FISH[k].w === 'pond' ? 'Lives in ponds. There is one in Larkhaven and one on Meadow Road.' : 'Lives in the sea. Cast from any shore.';
 // ---- end of fair prices
 const SLOTS = 3, SLOT_MAX = 16;
 const sellEvery = () => DAY / 24; // one sale an hour on real time (25 s on the quick #demo island): 24 a day, the 3 crates hold two days
@@ -2340,17 +2347,22 @@ function askMark(X, Y, T0) { // little "!" bubble over a villager with an open a
 // Oliver: once a quest is accepted there should be a Quests button showing what's active. A villager's ask is accepted in
 // their Asks tab (shared: state/asks.acc, so both of you see it). The Quests button (top right, key Q) lists accepted asks
 // that are still open, with how many you have, the reward and the deadline, plus the current island job.
-function askAccept(v) { const a = vAskOpen(v); if (!a) return; ASKS.acc = { ...(ASKS.acc || {}), [a.key]: { by: ME.uid, t: now() } }; questBtn();
-  const path = wpath('state/asks'); W(path, async () => { const ref = db.doc(path), s = await ref.get(), d = s.exists ? s.data() : {}; const acc = { ...(d.acc || {}) }; if (!acc[a.key]) acc[a.key] = { by: ME.uid, t: now() }; await ref.set({ ...d, acc }); });
-  sfx('pickup'); toast(`Added to your quests: ${a.n} ${ITEMS[a.k][1].toLowerCase()}${a.k === 'wool' || a.k === 'milk' ? '' : 's'} for ${v.name}`); }
+// what was agreed is saved with it: a new kind of fish in the journal or a change of season must not turn it into something else
+const askPin = a => ({ by: ME.uid, t: now(), k: a.k, n: a.n, reward: a.reward, why: a.why });
+function askPinOld() { // quests accepted before Dec 29 have no copy yet: called just before a catch is written down
+  const old = questList().map(([, a]) => a).filter(a => !ASKS.acc[a.key].k); if (!old.length) return; const add = acc => { for (const a of old) if (acc[a.key] && !acc[a.key].k) acc[a.key] = { ...acc[a.key], k: a.k, n: a.n, reward: a.reward, why: a.why }; };
+  add(ASKS.acc); const path = wpath('state/asks'); W(path, async () => { const ref = db.doc(path), s = await ref.get(), d = s.exists ? s.data() : {}, acc = { ...(d.acc || {}) }; add(acc); await ref.set({ ...d, acc }); }); }
+function askAccept(v) { const a = vAskOpen(v); if (!a) return; ASKS.acc = { ...(ASKS.acc || {}), [a.key]: askPin(a) }; questBtn();
+  const path = wpath('state/asks'); W(path, async () => { const ref = db.doc(path), s = await ref.get(), d = s.exists ? s.data() : {}; const acc = { ...(d.acc || {}) }; if (!acc[a.key]) acc[a.key] = askPin(a); await ref.set({ ...d, acc }); });
+  sfx('pickup'); toast(`Added to your quests: ${manyOf(a.k, a.n)} for ${v.name}`); }
 function questList() { const out = []; for (const v of VILLAGERS) { const a = vAskOpen(v); if (a && (ASKS.acc || {})[a.key]) out.push([v, a]); } return out; }
 function questBtn() { let b = $('#questBtn'); if (!b) { const tr = $('#tr'), pb = $('#pocketBtn'); if (!tr || !pb) return; b = document.createElement('button'); b.className = 'btn ghost'; b.id = 'questBtn'; b.title = 'Quests (Q)'; b.onclick = openQuests; tr.insertBefore(b, pb); }
   const n = questList().length + (lostGot() ? 1 : 0), t = '<span>Quests</span>' + (n ? `<b class="bdg">${n}</b>` : ''); if (b.dataset.h !== t) { b.dataset.h = t; b.innerHTML = t; b.setAttribute('aria-label', `Quests, ${n} active (Q)`); } }
 function openQuests() {
   const draw = () => { if (openPanel !== 'quests') return; const q = questList(), j = typeof jobNext === 'function' ? jobNext() : null;
     const items = q.map(([v, a]) => { const have = POCKET[a.k] || 0, ok = have >= a.n;
-      return `<li><span><img class="px" alt="" src="${vPortrait(v)}" style="width:44px;height:44px"></span><div><b>${esc(v.name)}</b>: ${a.n} ${esc(ITEMS[a.k][1].toLowerCase())}${a.k === 'wool' || a.k === 'milk' ? '' : 's'} <span class="small">(${esc(a.why.toLowerCase())})</span>
-        <div class="small">${ok ? '<b>Ready.</b> ' : ''}You have ${have} of ${a.n}. Reward ${a.reward} coins. Open until ${clockTxt(a.ends)}${DAY >= 86400000 ? ' ' + new Date(a.ends).toLocaleDateString([], { weekday: 'short' }) : ''}. ${ok ? `Take it to ${esc(v.name)} in Larkhaven and open Asks.` : ''}</div></div></li>`; }).join('');
+      return `<li><span><img class="px" alt="" src="${vPortrait(v)}" style="width:44px;height:44px"></span><div><b>${esc(v.name)}</b>: ${esc(manyOf(a.k, a.n))} <span class="small">(${esc(a.why.toLowerCase())})</span>
+        <div class="small">${ok ? '<b>Ready.</b> ' : ''}You have ${have} of ${a.n}. Reward ${a.reward} coins. Open until ${clockTxt(a.ends)}${DAY >= 86400000 ? ' ' + new Date(a.ends).toLocaleDateString([], { weekday: 'short' }) : ''}. ${ok ? `Take it to ${esc(v.name)} in Larkhaven and open Asks.` : ''}</div>${!ok && FISH[a.k] ? `<div class="small">${fishWhere(a.k)}</div>` : ''}</div></li>`; }).join('');
     $('#mBody').innerHTML = `${lostQuestHtml()}${todoQuestHtml()}<h3>Villager asks</h3>${items ? `<ul class="jobs">${items}</ul>` : `<p class="empty">No quests yet. A villager with a yellow ! bubble has a little job: talk to them, open Asks and press Accept.</p>`}
       <h3>Island job</h3>${j ? `<p>${esc(j.text)}${j.n > 1 ? ` (${jobCount(j)}/${j.n})` : ''}</p><p><button class="btn ghost" id="qJobs">All island jobs</button></p>` : '<p class="empty">All island jobs done.</p>'}`;
     const jb = $('#qJobs'); if (jb) jb.onclick = () => { closeModal(); openJobs(); }; };
@@ -2373,8 +2385,8 @@ function vTabDraw(c) {
   if (c.tab === 'asks') {
     const a = vAskOpen(v), d = vAsk(v);
     if (a) { const have = POCKET[a.k] || 0;
-      body = `<div class="say v">${esc(a.why)}. Could you bring me ${a.n} ${esc(ITEMS[a.k][1].toLowerCase())}${a.k === 'wool' || a.k === 'milk' ? '' : 's'}?</div>
-        <ul class="jobs"><li><span><img class="px" alt="" src="${src(ITEMS[a.k][0])}" style="width:22px;height:22px"></span><div><b>${have} of ${a.n}</b> ${esc(ITEMS[a.k][1].toLowerCase())}<div class="small">Reward: ${a.reward} coins for the purse and friendship for you. Open until ${clockTxt(a.ends)}${DAY >= 86400000 ? ' ' + new Date(a.ends).toLocaleDateString([], { weekday: 'long' }) : ''}.</div></div>
+      body = `<div class="say v">${esc(a.why)}. Could you bring me ${esc(manyOf(a.k, a.n))}?</div>
+        <ul class="jobs"><li><span><img class="px" alt="" src="${src(ITEMS[a.k][0])}" style="width:22px;height:22px"></span><div><b>${have} of ${a.n}</b> ${esc(ITEMS[a.k][1].toLowerCase())}<div class="small">Reward: ${a.reward} coins for the purse and friendship for you. Open until ${clockTxt(a.ends)}${DAY >= 86400000 ? ' ' + new Date(a.ends).toLocaleDateString([], { weekday: 'long' }) : ''}.</div>${have < a.n && FISH[a.k] ? `<div class="small">${fishWhere(a.k)}</div>` : ''}</div>
         ${(ASKS.acc || {})[a.key] ? '<span class="small">On your quest list</span> ' : '<button class="btn ghost" id="askAcc">Accept</button> '}<button class="btn" id="askGive"${have >= a.n ? '' : ' disabled'}>${have >= a.n ? 'Give ' + a.n : 'Need ' + (a.n - have) + ' more'}</button></li></ul>`; }
     else body = `<p class="empty">${d && ASKS.done[d.key] ? `All done. ${esc(nameOf(ASKS.done[d.key].by))} helped with this one.` : 'Nothing needed right now.'} ${esc(v.name)} might have a little job in a day or two.</p>`;
     body += `<p class="small">Villagers with a job for you show a yellow ! bubble. Either of you can help; the friendship goes to whoever brings it.</p>`;
@@ -5897,7 +5909,7 @@ if (!BARALL.some(b => b.id === 'rod')) BARALL.splice(BARALL.findIndex(b => b.g),
   const ci = JOBS.findIndex(j => j.id === 'cottage'); if (!JOBS.some(j => j.id === 'pot')) JOBS.splice(ci >= 0 ? ci + 1 : JOBS.length, 0, { id: 'pot', k: 'pot', n: 1, text: 'Craft a crab pot and put it in the sea', r: 25 }); }
 // villagers sometimes ask for a fish you've already caught
 { const _vAsk = vAsk; vAsk = function (v, t = now()) {
-  const a = _vAsk(v, t); if (!a) return a; const per = +String(a.key).split('-').pop() || 0;
+  const a = _vAsk(v, t); if (!a) return a; const pin = (ASKS.acc || {})[a.key]; if (pin && pin.k && ITEMS[pin.k]) return { ...a, k: pin.k, n: pin.n, reward: pin.reward, why: pin.why }; const per = +String(a.key).split('-').pop() || 0;
   const have = ['mackerel', 'herring', 'perch', 'roach', 'bass'].filter(k => (FISHD.n[k] || 0) > 0); if (!have.length || h2(per, v.seed, 917) > .3) return a;
   const k = have[Math.floor(h2(per, v.seed, 918) * have.length)], n = Math.max(1, Math.min(5, Math.round(36 / PRICE[k])));
   return { ...a, k, n, reward: Math.round(n * PRICE[k] * 1.6) + 10, why: (typeof ASK_WHY === 'object' && ASK_WHY[k]) || 'I could use a fish or two' };
@@ -5911,10 +5923,10 @@ function fishSave(fn) { fn(FISHD); if (!db || !CODE) return; const path = wpath(
   W(path, async () => { const ref = db.doc(path), s = await ref.get(), d = fishNorm(s.exists ? s.data() : null); fn(d); const wk = Object.keys(d.wk).sort(); while (wk.length > 6) delete d.wk[wk.shift()]; await ref.set(d); }); }
 const weekOf = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); const day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 function fishCheer(k, cm) { const n = FISH_KEYS.filter(q => FISHD.n[q] > 0).length; cheer({ pic: fishArt(k), title: `New fish: ${ITEMS[k][1].toLowerCase()}!`, sub: `${cm} cm. ${n} of ${FISH_KEYS.length} in your journal` }); if (n === FISH_KEYS.length) cheer({ pic: fishArt(k), title: 'Fish journal complete!', sub: `All ${n} of them` }); }
-function fishRecord(k, cm, by = ME.uid, keep = false) {
+function fishRecord(k, cm, by = ME.uid, keep = false, quest = null) {
   let best = false, first = !(FISHD.n[k] > 0), wkBest = false; const prev = (FISHD.best[k] || {})[by] || 0; if (cm > prev) best = true;
   const w = weekOf(now()), cur = (FISHD.wk[w] || {})[by]; if (!cur || cm > cur.cm) wkBest = true;
-  fishSave(d => { if (keep) fishKeep(d, by); d.n[k] = (d.n[k] || 0) + 1; if (cm) { d.best[k] = d.best[k] || {}; if (cm > (d.best[k][by] || 0)) d.best[k][by] = cm; const ww = d.wk[w] = d.wk[w] || {}; if (!ww[by] || cm > ww[by].cm) ww[by] = { k, cm }; } });
+  fishSave(d => { if (keep) fishKeep(d, by, quest); d.n[k] = (d.n[k] || 0) + 1; if (cm) { d.best[k] = d.best[k] || {}; if (cm > (d.best[k][by] || 0)) d.best[k][by] = cm; const ww = d.wk[w] = d.wk[w] || {}; if (!ww[by] || cm > ww[by].cm) ww[by] = { k, cm }; } });
   return { first, best: best && prev > 0, wkBest };
 }
 
@@ -5942,13 +5954,20 @@ const fishSize = k => { const f = FISH[k]; if (!f) return 0; return Math.round(f
 // ---- casting, biting and the reel game
 let FISHING = null, REEL = null;
 const FDIR = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+let wrongWater = '';
+function castHint(wk) { // a full basket, or a quest fish that doesn't live here (said once per quest)
+  const qs = questFishAll(), here = qs.find(a => FISH[a.k].w === wk), far = !here && qs[0], nm = a => ITEMS[a.k][1].toLowerCase();
+  if (far && wrongWater !== far.key) { wrongWater = far.key; return FISH[far.k].w === 'pond' ? `No ${nm(far)} in the sea. Try a pond for ${far.v.name}'s quest` : `No ${nm(far)} in a pond. Try the sea for ${far.v.name}'s quest`; }
+  if (fishKept() < KEEP_FISH) return '';
+  return here ? `You've kept your ${KEEP_FISH} fish for today, but ${nm(here)} for ${here.v.name} still counts` : `You've kept your ${KEEP_FISH} fish for today, so catches go back. They still count in the journal`;
+}
 function castAt(tx, ty) {
   if (FISHING || REEL) return; if (isRoom()) return toast('No fishing indoors');
   const wk = waterKind(tx, ty); if (!wk) return toast('Cast into the water');
   const [px, py] = ptile(), dist = Math.max(Math.abs(tx - px), Math.abs(ty - py)); if (dist > 5) return toast('Walk a bit closer to the water');
   P.tasks = []; P.path = null; faceTo(tx, ty); const t = now();
   FISHING = { tx, ty, wk, area: AREA, ph: 'cast', t, x0: P.x, y0: P.y, bx: (tx + .5) * T, by: (ty + .5) * T, bite: 0 };
-  FISHING.bite = t + 650 + fishWait(); P.busy = t + 650; sfx('swing', .5); sfx('whirr'); hint(fishKept() >= KEEP_FISH ? 'Your basket is full today, so catches go back. They still count in the journal' : POCKET.bait > 0 ? 'Bait on the hook. Wait for the bobber to dip...' : 'Wait for the bobber to dip...');
+  FISHING.bite = t + 650 + fishWait(); P.busy = t + 650; sfx('swing', .5); sfx('whirr'); hint(castHint(wk) || (POCKET.bait > 0 ? 'Bait on the hook. Wait for the bobber to dip...' : 'Wait for the bobber to dip...'));
 }
 const fishWait = () => (2600 + Math.random() * 5200) * (POCKET.bait > 0 ? .5 : 1) * [1, .92, .75, .6][toolLv('rod')] * (lampNear() ? .7 : 1);
 function castFront() {
@@ -5972,11 +5991,11 @@ function hook() {
 }
 function landCatch(k) {
   const f = FISHING; if (!f) return; const cm = fishSize(k), t = now();
-  const back = isFishKey(k) && fishKept() >= KEEP_FISH; if (!back) { give(k, 1, true); FX.push({ type: 'pop', k: ITEMS[k][0], n: 1, x: f.bx, y: f.by, t }); } liveGot(k, back ? 0 : 1, f.bx, f.by); sfx('pop'); splash(f.tx, f.ty);
-  const res = isFishKey(k) ? fishRecord(k, cm, ME.uid, !back) : null; logEv('fish', k);
+  askPinOld(); const quest = isFishKey(k) ? questFish(k) : null, back = isFishKey(k) && !quest && fishKept() >= KEEP_FISH, full = !quest && !back && fishKept() === KEEP_FISH - 1; if (!back) { give(k, 1, true); FX.push({ type: 'pop', k: ITEMS[k][0], n: 1, x: f.bx, y: f.by, t }); } liveGot(k, back ? 0 : 1, f.bx, f.by); sfx('pop'); splash(f.tx, f.ty);
+  const res = isFishKey(k) ? fishRecord(k, cm, ME.uid, !back, quest && quest.key) : null; logEv('fish', k);
   const name = ITEMS[k][1];
   if (!res) toast(k === 'wood' ? 'A bit of driftwood' : k === 'fibre' ? 'A tangle of reeds' : k === 'seaglass' ? 'Sea glass! A smooth little treasure' : 'Just some ' + name.toLowerCase());
-  else { if (res.first) fishCheer(k, cm); if (!res.first || back || fishKept() === KEEP_FISH) toast(`${name}, ${cm} cm${res.best ? '. Your biggest yet!' : ''}${back ? '. Back it goes: your basket is full until tomorrow' : fishKept() === KEEP_FISH ? '. That fills your basket for today' : ''}`); if (res.wkBest) setTimeout(() => contestToast(), 900); if (res.first) P.emote = { k: 'happy', t }; }
+  else { if (res.first) fishCheer(k, cm); if (!res.first || back || full || quest) toast(`${name}, ${cm} cm${res.best ? '. Your biggest yet!' : ''}${quest ? `. For ${quest.v.name}: ${POCKET[k]} of ${quest.n}` : back ? `. Back it goes: you can keep ${KEEP_FISH} fish a day` : full ? `. That's your ${KEEP_FISH} fish for today. From now on they go back, except fish for a quest` : ''}`); if (res.wkBest) setTimeout(() => contestToast(), 900); if (res.first) P.emote = { k: 'happy', t }; }
   FISHING = null; P.busy = now() + 300;
 }
 function contestToast() { const w = FISHD.wk[weekOf(now())] || {}, me = w[ME.uid], them = Object.entries(w).find(([u]) => u !== ME.uid);
@@ -6939,7 +6958,7 @@ const NEWCROP = { // stage length (of a day), how many you pick, price, name, ab
   strawberry: [1 / 4, 3, 9, 'Strawberry', 'Sweet and red, three to a plant. Loved with cream.'], pea: [1 / 8, 3, 5, 'Peas', 'Quick little pods that climb a stick.'], radish: [1 / 16, 1, 7, 'Radish', 'The quickest thing you can grow. Peppery.'],
   tomato: [1 / 4, 3, 8, 'Tomato', 'Heavy on the vine by the end of the day.'], sweetcorn: [1 / 3, 2, 13, 'Sweetcorn', 'Tall, golden and worth the wait.'], sunflower: [1 / 4, 1, 18, 'Sunflower', 'Too pretty to sell, almost.'],
   pumpkin: [5 / 12, 1, 28, 'Pumpkin', 'The slowest crop on the island, and the proudest.'], aubergine: [1 / 4, 2, 11, 'Aubergine', 'Glossy and purple. Makes a fine stew.'], leek: [1 / 4, 2, 10, 'Leek', 'Stands up to frost and snow without a fuss.'] };
-const PLURAL = { strawberry: 'strawberries', pea: 'peas', radish: 'radishes', tomato: 'tomatoes', sunflower: 'sunflowers', pumpkin: 'pumpkins', aubergine: 'aubergines', leek: 'leeks', sweetcorn: 'sweetcorn' };
+const PLURAL = { strawberry: 'strawberries', pea: 'peas', radish: 'radishes', tomato: 'tomatoes', sunflower: 'sunflowers', pumpkin: 'pumpkins', aubergine: 'aubergines', leek: 'leeks', sweetcorn: 'sweetcorn', perch: 'perch', herring: 'herring', mackerel: 'mackerel', roach: 'roach', bass: 'sea bass' };
 const cropIn = k => !CROP_SEA[k] || CROP_SEA[k] === season(), seedOk = k => cropIn(k) || ghFree(k) || POCKET['seed-' + k] > 0;
 const seedUse = k => { if (cropIn(k) || ghFree(k)) return {}; POCKET['seed-' + k]--; if (!(POCKET['seed-' + k] > 0)) delete POCKET['seed-' + k]; savePocket(); return { sp: 1 }; }; // sp on a plot: it took a packet, so digging it up gives the packet back
 const seedCost = k => Math.max(4, Math.round(PRICE[k] * CROPS[k].yield * .4));
