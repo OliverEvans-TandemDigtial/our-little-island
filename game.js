@@ -10478,7 +10478,7 @@ function bagOpen() { // when it glows, it opens with that tool already picked, s
   const d = document.createElement('div'); d.id = 'toolBag'; d.className = 'panel'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Tool bag'); $('#hint').textContent = ''; $('#hud').appendChild(d); $('#hud').classList.add('bagopen'); sfx('page', .6);
   d.addEventListener('click', e => { if (e.target.closest('#toolBagX')) return bagClose(); const w = bagWhere(e.target); if (w && now() - bagDragT > 80) bagTap(w); }); renderBar();
 }
-const bagToggle = () => $('#toolBag') ? bagClose() : bagOpen();
+const bagToggle = () => $('#toolBag') ? bagClose() : PLACE ? toast('Choose a spot for the building first, or cancel') : bagOpen();
 function bagShow() {
   const d = $('#toolBag'); if (!d) return; const s = tbSel, up = inBag(s), bar = $('#bar'); $('#hud').classList.toggle('bagpick', up);
   const cell = (id, i) => { if (!id) return `<div class="slot none" data-b="${i}"></div>`; const q = barLook(barEntry(id)); return `<button class="slot${s === id ? ' from' : up ? ' dim' : ''}" data-b="${i}" aria-label="${esc(q.name)}" title="${esc(q.name)}"><img class="px" alt="" src="${q.img}">${bagNew === id ? '<span class="bnew">New</span>' : ''}</button>`; };
