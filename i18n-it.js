@@ -3476,6 +3476,21 @@
     "Moth net: tap a moth in the evening, when it settles": "Retino per falene: di sera, tocca una falena quando si posa",
     "Tool bag (T)": "Borsa degli attrezzi (T)",
     "Close (T)": "Chiudi (T)",
-    "The last slot on the bar holds the rest of your tools (or the T key). Tap a tool on the bar again to swap it for one of those. A glow shows which tool fits where you stand.": "L'ultimo posto della barra contiene gli altri attrezzi (o il tasto T). Tocca di nuovo un attrezzo nella barra per scambiarlo con uno di quelli. Un bagliore mostra l'attrezzo giusto per il punto in cui sei."
+    "The last slot on the bar holds the rest of your tools (or the T key). Tap a tool on the bar again to swap it for one of those. A glow shows which tool fits where you stand.": "L'ultimo posto della barra contiene gli altri attrezzi (o il tasto T). Tocca di nuovo un attrezzo nella barra per scambiarlo con uno di quelli. Un bagliore mostra l'attrezzo giusto per il punto in cui sei.",
+    "Cut down this apple tree?": "Abbattere questo melo?",
+    "Dig up this young apple tree?": "Sradicare questo giovane melo?",
+    "Cut down this cherry tree?": "Abbattere questo ciliegio?",
+    "Dig up this young cherry tree?": "Sradicare questo giovane ciliegio?",
+    "Cut down this plum tree?": "Abbattere questo susino?",
+    "Dig up this young plum tree?": "Sradicare questo giovane susino?",
+    "Cut down this pear tree?": "Abbattere questo pero?",
+    "Dig up this young pear tree?": "Sradicare questo giovane pero?",
+    "It gives fruit for as long as it stands. Once it's down, it won't grow back.": "Dà frutti finché resta in piedi. Una volta abbattuto, non ricresce.",
+    "It takes a few days to grow back.": "Ci mette qualche giorno a ricrescere.",
+    "You get the sapling back, but it has to start growing again.": "Riavrai l'alberello, ma dovrà ricominciare a crescere da capo.",
+    "Just pick the fruit": "Raccogli solo i frutti",
+    "Leave it standing": "Lascialo in piedi",
+    "Cut it down": "Abbattilo",
+    "Dig it up": "Sradicalo"
   }
 };
