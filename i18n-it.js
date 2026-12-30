@@ -3491,6 +3491,7 @@
     "Just pick the fruit": "Raccogli solo i frutti",
     "Leave it standing": "Lascialo in piedi",
     "Cut it down": "Abbattilo",
-    "Dig it up": "Sradicalo"
+    "Dig it up": "Sradicalo",
+    "Choose a spot for the building first, or cancel": "Prima scegli dove mettere l'edificio, oppure annulla"
   }
 };
