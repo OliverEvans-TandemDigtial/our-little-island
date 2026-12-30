@@ -17,6 +17,7 @@ exports.SCREENS = {
   shed: "enterRoom({o:{id:'shed'}});openShed()", greenhouse: `${GLASS};openFarmB('greenhouse')`, greenhouse2: `${GLASS};SHOP.done.greenhouse2={t:1,by:ME.uid,x:FARMB.greenhouse.home[0]-8,y:FARMB.greenhouse.home[1]};enterRoom({o:{id:'greenhouse2'}});ghWrite('greenhouse2','n','Tulips');openGh('greenhouse2')`, seedBag: "PLANTD.write(d=>{d.got={tulipblue:{t:1,by:'u1'}}});openBarPick(BAR.findIndex(b=>b.g==='seeds'))", nameFlower: "f2Name('tulipblue',true)", renameFlower: "f2Name('tulipblue',false)",
   animal: "FARMD.a.tc={k:'cow',name:'Daisy',born:1,last:1,pet:0,by:'u1',fond:9};POCKET.carrot=3;animalCard('tc')",
   ageing: "GARD.write(d=>{d.g=d.g||{};d.g.ta={k:'ager',x:30,y:20,t:1,j:{n:2,q:2,k:'fcheese',o:'aged-fcheese',at:now()-4*DAY,by:'u1',due:now()}}});workUse({gar:'ta',x:0,y:0},GARD.d.g.ta)",
+  fell: "fellWait=0;P.tool='axe';{const o=OBJ_BY.apple1;delete REMOVED['a:apple1'];FELL=null;fellAsk({type:'obj',o})}",
   dogWalk: "delete PETS.dog;petAdopt('dog');PETS.dog=PETS.dog||{name:'Conker',t:1,hearts:2,day:{}};petWalk('dog');petCard('dog')", shopOpen: "OSD=osNorm({slots:[{k:'apple',n:8}],t0:now()});soStart();openOurShop()",
   balloon: "HOUR_TEST=13;rareShow('balloon');rareApply();balTalk()", pedlar: "HOUR_TEST=13;rareShow('pedlar');for(const d of pedDeals(RARED.d.cur))POCKET[d.ask==='anyfish'?'herring':d.ask]=9;pedTalk()", fiddler: "HOUR_TEST=17;rareShow('fiddler');fennTalk()", // rare visitors
 };

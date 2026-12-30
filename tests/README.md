@@ -23,6 +23,7 @@ node toolbar.js              # under a minute: swaps tools between the bar and t
 node pots.js                 # under a minute: puts crab pots in the sea, empties one and lifts one out
 node pocket.js               # under a minute: uses everything in the Pocket that has a use-by-hand button
 node meanwhile.js            # under a minute: the free thing to do under a costly job, and selling fish to Bram
+node fruit.js                # a minute: the axe asks before it touches a fruit tree
 ```
 
 They use a pretend save, never a real island.
@@ -40,6 +41,7 @@ They use a pretend save, never a real island.
 - **pots.js**: puts crab pots in the sea by tapping the water, from the Pocket and from Make things, empties a full one and lifts one out, on a phone and on a computer.
 - **pocket.js**: presses the button in the Pocket on every kind of thing you use by hand (seeds, compost, signs, saplings, lanterns, garden ornaments, the net) and puts it down or plants it by tapping. A new item to put down belongs here.
 - **meanwhile.js**: checks that a costly job shows something free to do under it, taps it and picks one from the list, and sells fish to Bram up to his daily limit.
+- **fruit.js**: taps a cherry, a young plum and an apple tree with the axe, checks it asks first, picks the fruit, then fells one on purpose. An ordinary tree is still chopped without a question.
 
 ## When you change the game
 
