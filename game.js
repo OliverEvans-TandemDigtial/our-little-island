@@ -2894,6 +2894,22 @@ function ferryImgs() {
   const shadow = mk(W + 8, H + 8), shx = shadow.getContext('2d'); try { shx.filter = 'blur(1.5px)'; } catch (e) { } shx.drawImage(sil, 0, 0);
   return FERRY_IMG = { base: im, noPlank, ramp, shadow };
 }
+// the hull sitting in the sea: below the waterline it is seen through dark blue water, fading with depth. The waterline runs just under
+// the portholes (where the anchor chain splashes in) and follows the rail round the bow and stern. It stays put while the boat bobs.
+const FERRY_WL = [[0, 83], [4, 85], [8, 87], [11, 88], [127, 88], [133, 86], [139, 84], [145, 81], [151, 76], [159, 68]], FERRY_SUNK = {};
+function ferryWL(x) { let i = 1; while (i < FERRY_WL.length - 1 && FERRY_WL[i][0] < x) i++; const [a, b] = FERRY_WL[i - 1], [c, d] = FERRY_WL[i]; return Math.round(b + (d - b) * (x - a) / (c - a)); }
+function ferrySunk(F, bob) { // { hull, line }: the boat drawn bob px lower, and the [x, y] of every column where it meets the water
+  if (FERRY_SUNK[bob]) return FERRY_SUNK[bob]; const W = F.noPlank.width, H = F.noPlank.height, DEEP = 1.6, c = mk(W, H + 10), x = c.getContext('2d'), line = []; x.drawImage(F.noPlank, 0, bob);
+  const im = x.getImageData(0, 0, W, H + 10), D = im.data, S = new Uint8ClampedArray(D), sea = [22, 58, 84];
+  for (let i = 0; i < W; i++) {
+    const w = ferryWL(i); let bot = H + 9; while (bot > 0 && S[(bot * W + i) * 4 + 3] < 128) bot--; if (bot < w) continue; line.push([i, w]);
+    for (let y = w; y < H + 10; y++) { // the part under water reaches a little deeper than the picture does
+      const k = (y * W + i) * 4, d = y - w, o = (Math.min(bot, w + Math.floor(d / DEEP)) * W + i) * 4, on = d < (bot - w + 1) * DEEP, m = Math.min(.75, .4 + d * .05);
+      for (let q = 0; q < 3; q++) D[k + q] = S[o + q] * (1 - m) + sea[q] * m; D[k + 3] = on ? Math.max(90, 240 - d * 16) : 0;
+    }
+  }
+  x.putImageData(im, 0, 0); return FERRY_SUNK[bob] = { hull: c, line };
+}
 const ferryHere = () => !!(IMG['coast/ferry'] && FERRY_DOCK[AREA]);
 function ferryWanted() { const f = ferryState(); return (f.docked && !f.night) || Date.now() < FERRY.calledUntil || FERRY.onDeck || !!FERRY.ride || (partHere() && PART.fc); }
 function ferryXY() { const d = FERRY_DOCK[AREA]; return [d.tx * T + 4 + Math.round(FERRY.dx), d.ty * T - 90]; } /* sits at its own waterline, 2 px under the dock edge (Oliver) */ // the sprite's box (before mirroring)
@@ -3013,7 +3029,8 @@ function drawFerry(T0, dl) {
     ctx.save(); ctx.translate(x0 + 80, 0); ctx.scale(Math.abs(s) < .04 ? .04 * Math.sign(s || 1) : s, 1); ctx.translate(-80, 0);
     if (moving) { ctx.fillStyle = 'rgba(232,246,250,.75)'; for (let i = 0; i < 6; i++) { const ph = ((T0 / 140 + i * 1.7) % 6), L = 6 + i * 3; ctx.fillRect(Math.round(6 - L - ph * 2), y0 + 80 + (i % 3) * 3, L, 1); }
       ctx.fillRect(152, y0 + 78 + bob, 3, 1); ctx.fillRect(154, y0 + 82, 4, 1); }
-    ctx.drawImage(F.noPlank, 0, y);
+    const sunk = ferrySunk(F, bob); ctx.drawImage(sunk.hull, 0, y0);
+    ctx.fillStyle = 'rgba(214,234,234,.6)'; for (const [i, w] of sunk.line) if (h2(i >> 2, Math.floor(T0 / 450), 6) < (moving ? .8 : .45)) ctx.fillRect(i, y0 + w, 1, 1); // broken glints where the sea laps the hull
     const af = Math.floor(FERRY.anchor); if (af >= 1) part('anc' + Math.min(3, af - 1), 141, 70);
     ctx.restore(); { /* the dock goes back over the hull's bottom edge, so the boat sits under it; the ramp is drawn on top */
       const gy = FERRY_DOCK[AREA].ty * T - 8, gx = Math.max(0, x0 - 4), gh = y + 108 - gy; if (GROUND && gh > 0) ctx.drawImage(GROUND, gx, gy, 168, gh, gx, gy, 168, gh); }
