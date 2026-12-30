@@ -43,8 +43,8 @@ send:async m=>{if(id.startsWith('r-')&&!window.__alone&&m.payload.pr){const p={.
 exports.launch = () => chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'], ...(CHROME ? { executablePath: CHROME } : {}) });
 
 // at: the date and time the page believes it is. Without it the real clock is used.
-exports.page = async (browser, site, { touch = true, w = 844, h = 390, at = null, query = '?k=hh&u=u1&w=TEST22', alone = false, ls = {} } = {}) => {
-  const cx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, permissions: ['microphone', 'clipboard-write', 'clipboard-read'], timezoneId: 'Europe/London', locale: 'en-GB' });
+exports.page = async (browser, site, { touch = true, w = 844, h = 390, at = null, query = '?k=hh&u=u1&w=TEST22', alone = false, ls = {}, ua } = {}) => {
+  const cx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, ...(ua ? { userAgent: ua } : {}), permissions: ['microphone', 'clipboard-write', 'clipboard-read'], timezoneId: 'Europe/London', locale: 'en-GB' });
   const g = await cx.newPage(); g.setDefaultTimeout(15000); g.errs = []; g.touch = touch; g.loads = 0;
   g.on('pageerror', e => g.errs.push('page error: ' + e.message));
   // the game guards some of its drawing and evening code and only warns when that breaks. Those are faults too.
