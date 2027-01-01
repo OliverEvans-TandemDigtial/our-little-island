@@ -3982,7 +3982,7 @@ function jobsWatch() {
     if (jobSeen) for (const j of JOBS) { const d = JOBD.done[j.id]; if (d && !old.done[j.id] && d.by !== ME.uid) toast(nameOf(d.by) + ' finished a job: ' + j.text); }
     if (jobSeen) for (const c of CHAPS) { const k = 'ch-' + c.id, d = JOBD.done[k]; if (d && !old.done[k] && d.by !== ME.uid) cheer({ pic: c.pic, title: 'Chapter finished!', sub: `${c.name}. +${c.r} coins` }); }
     if (!jobSeen && !s.exists && !DEMO) jobsStart();
-    jobSeen = true; renderJob(); jobsRedraw && jobsRedraw();
+    jobSeen = true; renderJob(); if (openPanel === 'jobs' && jobsRedraw) jobsRedraw();
   }, e => console.warn('db', e));
 }
 // a brand new island (or one from before jobs existed) gets six carrots ready to pick by the farm gate, so the very
