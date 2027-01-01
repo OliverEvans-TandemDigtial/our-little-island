@@ -24,6 +24,7 @@ node pots.js                 # under a minute: puts crab pots in the sea, emptie
 node pocket.js               # under a minute: uses everything in the Pocket that has a use-by-hand button
 node meanwhile.js            # under a minute: the free thing to do under a costly job, and selling fish to Bram
 node fruit.js                # a minute: the axe asks before it touches a fruit tree
+node mending.js              # under a minute: Rowan at work on the cottage, and the finishing splash waiting for each player
 node back.js                 # a minute: Android's back button, and messages kept while half written
 ```
 
@@ -43,6 +44,7 @@ They use a pretend save, never a real island.
 - **pocket.js**: presses the button in the Pocket on every kind of thing you use by hand (seeds, compost, signs, saplings, lanterns, garden ornaments, the net) and puts it down or plants it by tapping. A new item to put down belongs here.
 - **meanwhile.js**: checks that a costly job shows something free to do under it, taps it and picks one from the list, and sells fish to Bram up to his daily limit.
 - **fruit.js**: taps a cherry, a young plum and an apple tree with the axe, checks it asks first, picks the fruit, then fells one on purpose. An ordinary tree is still chopped without a question.
+- **mending.js**: with the cottage being mended, checks Rowan is hammering on the scaffold and taps him for a chat; once it is done, checks each player sees the finishing splash the next time they play, once only. Also checks the jobs list never draws over another window.
 - **back.js**: types in every message box, checks back lets go of the keyboard, then shuts the window, then is left alone, and that half-written words are there next time and gone once sent. A new message box needs a line in `DRAFTS` in game.js.
 
 ## When you change the game
